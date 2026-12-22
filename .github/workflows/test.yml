@@ -2,7 +2,7 @@ name: test
 
 on:
   push:
-    branches: [main]
+    branches: [main, ci-test/base]
   pull_request:
 
 permissions:
