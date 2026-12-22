@@ -80,3 +80,4 @@ dependencies {
     // Android's own org.json is a stub in local unit tests: the protocol tests use the real one.
     testImplementation(libs.json)
 }
+// CI timing test
