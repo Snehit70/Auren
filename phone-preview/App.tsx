@@ -44,7 +44,7 @@ function FolderPaper({tab, top, header, expanded, onOpen, onClose, children}: {
           style={[ui.row, {height: header, paddingHorizontal: 22, paddingTop: 4}]}>
           {tab === 'now' ? <Text style={{fontSize: 28, color: ink}}>✱</Text> : <Icon name={tab === 'chat' ? 'message-circle' : 'inbox'} size={26}/>}
           <Text numberOfLines={1} adjustsFontSizeToFit style={styles.heading}>{names[tab]}{tab === 'inbox' && unread ? '  ' + unread : ''}</Text>
-          {expanded && <Icon name="chevron-down"/>}
+          {expanded && <View style={{paddingTop: 13}}><Icon name="chevron-down"/></View>}
         </Pressable>
       </View>
     </GestureDetector>
@@ -148,10 +148,10 @@ export default function App() {
   return <GestureHandlerRootView style={{flex: 1}}><SafeAreaProvider><Desk/></SafeAreaProvider></GestureHandlerRootView>;
 }
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#081c28', overflow: 'hidden' },
+  root: { flex: 1, backgroundColor: '#021722', overflow: 'hidden' },
   logo: { flex: 1, fontSize: 30, fontWeight: '800', letterSpacing: -1.4, color: cream },
   folder: { position: 'absolute', left: 0, right: 0, bottom: 0 },
-  paper: { position: 'absolute', left: 0, right: 0, top: 23, bottom: 0, borderTopRightRadius: 30 },
+  paper: { position: 'absolute', left: 0, right: 0, top: 15, bottom: 0, borderTopRightRadius: 30 },
   tab: {position: 'absolute', left: 0, top: 0, height: 53, borderTopLeftRadius: 32, borderTopRightRadius: 34,
     borderTopWidth: 1, borderColor: '#ffffff80' },
   heading: { color: ink, fontSize: 25, fontWeight: '900', letterSpacing: -.9, flex: 1 },

@@ -1,6 +1,10 @@
 import { Image, View } from 'react-native';
 
-// Show only the desk or the mountain prints from the approved design board.
+import { useEffect } from 'react';
+import Animated, { cancelAnimation, Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
+import { useDesk } from './store';
+
+// The sample inbox uses the mountain prints from the concept image.
 // The controls, text and draggable sheets are all native views.
 const board = require('./assets/concept.png');
 function Detail({x, y, w, h, width}: {x: number; y: number; w: number; h: number; width: number}) {
@@ -14,11 +18,28 @@ function Detail({x, y, w, h, width}: {x: number; y: number; w: number; h: number
 }
 
 export function Scene({ width, height }: {width: number; height: number}) {
-  const size = Math.max(width, height * 504 / 446);
-  return <View style={{width, height, alignItems: 'center', justifyContent: 'flex-start', overflow: 'hidden'}}>
-    <View style={{marginTop: Math.min(0, (height - size * 446 / 504) * .65)}}>
-      <Detail x={4} y={100} w={504} h={446} width={size}/>
-    </View>
+  const online = useDesk(s => s.online);
+  const playing = useDesk(s => s.playing);
+  const motion = useSharedValue(0);
+  const reduce = useReducedMotion();
+  useEffect(() => {
+    if (online && !reduce) {
+      motion.value = withRepeat(withTiming(1, {duration: playing ? 680 : 1700,
+        easing: Easing.inOut(Easing.sin)}), -1, true);
+    } else motion.value = 0;
+    return () => cancelAnimation(motion);
+  }, [motion, online, playing, reduce]);
+  const hover = useAnimatedStyle(() => ({
+    transform: [{translateY: -6 * motion.value}, {rotate: (playing ? 10 * motion.value - 5 : 0) + 'deg'}],
+  }));
+  const size = Math.max(width, height);
+  const top = Math.max(-size * .25, (height - size) * .58);
+  return <View style={{width, height, overflow: 'hidden'}}>
+    <Image source={require('./assets/desk.png')} fadeDuration={0}
+      style={{position: 'absolute', width: size, height: size, top, left: (width - size) / 2}}/>
+    <Animated.Image source={require('./assets/neri.png')} fadeDuration={0}
+      style={[{position: 'absolute', width: size * .225, height: size * .225,
+        left: width / 2 - size * .06, top: Math.min(top + size * .32, height - size * .225 - 26)}, hover]}/>
   </View>;
 }
 export function Picture({width}: {width: number}) {

@@ -2,11 +2,12 @@
   "expo": {
     "name": "Auren Preview",
     "slug": "auren-preview",
+    "icon": "./assets/desk.png",
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
-    "backgroundColor": "#081c28",
+    "backgroundColor": "#021722",
     "android": {
       "package": "app.auren.deskpreview",
       "edgeToEdgeEnabled": true,
