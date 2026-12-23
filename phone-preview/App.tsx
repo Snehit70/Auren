@@ -54,14 +54,19 @@ function FolderPaper({tab, top, header, expanded, onOpen, onClose, children}: {
 
 function Desk() {
   const s = useDesk();
-  const {width, height} = useWindowDimensions();
+  const {width, height: windowHeight} = useWindowDimensions();
+  const [rootHeight, setRootHeight] = useState(windowHeight);
   const safe = useSafeAreaInsets();
   const [sheet, show] = useState('');
-  const [keyboard, setKeyboard] = useState(false);
+  // Android edge-to-edge windows can extend behind the keyboard even with adjustResize.
+  // Use the visible viewport once, whether the system resized the root or not.
+  const [keyboardTop, setKeyboardTop] = useState<number | null>(null);
+  const height = Math.min(rootHeight, keyboardTop ?? rootHeight);
+  const overlap = rootHeight - height;
   const [focus, setFocus] = useState(false);
   const [full, setFull] = useState(false);
   const [fontsLoaded, fontError] = useFonts(Feather.font);
-  const editing = keyboard || focus;
+  const editing = keyboardTop !== null || focus;
   const expanded = s.folder !== 'now' || full || s.approval || editing;
   const active = editing && !s.approval ? 'chat' : s.folder;
   const close = () => {
@@ -72,8 +77,8 @@ function Desk() {
     tap(); Keyboard.dismiss(); setFocus(false); s.open(tab); setFull(tab === 'now');
   };
   useEffect(() => {
-    const up = Keyboard.addListener('keyboardDidShow', () => setKeyboard(true));
-    const down = Keyboard.addListener('keyboardDidHide', () => {setKeyboard(false);setFocus(false)});
+    const up = Keyboard.addListener('keyboardDidShow', e => setKeyboardTop(e.endCoordinates.screenY));
+    const down = Keyboard.addListener('keyboardDidHide', () => {setKeyboardTop(null);setFocus(false)});
     return () => {up.remove();down.remove()};
   }, []);
   useEffect(() => {
@@ -84,17 +89,18 @@ function Desk() {
     return () => sub.remove();
   });
   const toolbar = safe.top + 54;
-  const bottom = Math.max(10, safe.bottom);
+  const bottom = editing ? 6 : Math.max(10, safe.bottom);
   const dock = s.approval ? 0 : 68 + bottom;
   const header = Math.min(69, Math.max(49, height * .068));
   const stack = height - dock - 3 * header - 58;
-  const raised = editing ? toolbar : Math.max(toolbar, Math.min(height * .37, height - dock - 315));
+  const raised = editing ? toolbar : Math.max(toolbar, Math.min(height * .43, height - dock - 315));
+  const sceneHeight = Math.max(0, (expanded ? raised : stack) - toolbar + 25);
   const submit = () => {
     if (!s.online || !s.draft.trim()) return;
     Keyboard.dismiss(); setFocus(false); setFull(false); s.ask(s.draft);
   };
   if (!fontsLoaded && !fontError) return null;
-  return <View style={styles.root}>
+  return <View style={styles.root} onLayout={e => setRootHeight(e.nativeEvent.layout.height)}>
     <StatusBar style="light"/>
     <View style={[ui.row, {paddingTop: safe.top, paddingLeft: 22, paddingRight: 10, height: toolbar}]}>
       <Text style={styles.logo}>auren</Text>
@@ -106,9 +112,10 @@ function Desk() {
     </View>
     {!editing && <Pressable accessibilityLabel={expanded ? 'Show desk' : 'Preview settings'} accessibilityRole="button"
       onPress={expanded ? close : () => show('Auren Preview')}
-      style={{height: Math.max(0, stack - toolbar + 18), overflow:'hidden', opacity: s.online ? 1 : .42}}>
-      <Scene width={width} height={Math.max(0, stack - toolbar + 18)}/>
+      style={{height: sceneHeight, overflow:'hidden', opacity: s.online ? 1 : .42}}>
+      <Scene width={width} height={sceneHeight}/>
     </Pressable>}
+    <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, {bottom: overlap, overflow: 'hidden'}]}>
     {order.map((tab, i) => {
       const front = expanded && active === tab;
       const top = front ? raised : expanded ? height + 12 : stack + i * header;
@@ -133,6 +140,7 @@ function Desk() {
       </Button>
       <Button label="Hands-free demo" disabled={!s.online} onPress={() => show('Hands-free demo')}><Icon name="headphones" size={25}/></Button>
     </View>}
+    </View>
     <Sheets name={sheet} close={() => show('')}/>
   </View>;
 }

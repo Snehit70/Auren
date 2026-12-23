@@ -15,8 +15,10 @@ function Detail({x, y, w, h, width}: {x: number; y: number; w: number; h: number
 
 export function Scene({ width, height }: {width: number; height: number}) {
   const size = Math.max(width, height * 504 / 446);
-  return <View style={{width, height, alignItems: 'center', justifyContent: 'center', overflow: 'hidden'}}>
-    <Detail x={4} y={100} w={504} h={446} width={size}/>
+  return <View style={{width, height, alignItems: 'center', justifyContent: 'flex-start', overflow: 'hidden'}}>
+    <View style={{marginTop: Math.min(0, (height - size * 446 / 504) * .65)}}>
+      <Detail x={4} y={100} w={504} h={446} width={size}/>
+    </View>
   </View>;
 }
 export function Picture({width}: {width: number}) {
