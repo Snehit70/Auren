@@ -2,15 +2,17 @@ import QtQuick
 import QtQuick.Window
 import "../../../mascot/mascots/neri"
 
-// Draws Neri's dance frame by frame, the way shell.qml moves her over a 1920x1080 screen: every frame of the
-// screen, and every third frame her alone, enlarged. Run: qml dance.qml -- <folder to save the pictures in>
+// Draws one of Neri's dances frame by frame, the way shell.qml moves her over a 1920x1080 screen: every frame of the
+// screen, and every third frame her alone, enlarged. Run: qml dance.qml -- <folder to save the pictures in> <which routine: 0 or 1>
 Window {
   id: win
   width: 1920; height: 1080
   visible: true
   color: "#1b1e2b"
 
-  readonly property string out: Qt.application.arguments[Qt.application.arguments.length - 1]
+  readonly property var args: Qt.application.arguments
+  readonly property string out: args[args.length - 2]
+  readonly property int routine: Number(args[args.length - 1])
   readonly property int fps: 30
   readonly property int before: 30              // frames of standing still first
   readonly property int last: before + fps * 22
@@ -45,6 +47,7 @@ Window {
   function save(result, name) { if (!result.saveToFile(out + "/" + name)) { console.error("not saved: " + name); Qt.exit(1) } }
   function next() {
     if (n >= last) { console.log("frames: " + n + ", danceT " + neri.danceT + ", dw " + neri.dw); Qt.exit(neri.dancing ? 1 : 0); return }
+    if (n === before) neri.upNext = routine
     if (n === before && !neri.dance()) { console.error("she won't dance"); Qt.exit(1); return }
     neri.frame(1 / fps)
     if (neri.dancing) {

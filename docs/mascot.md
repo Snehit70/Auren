@@ -56,9 +56,11 @@ After a reply it smiles (^ ^).
 - **Right-click** for a poke (it hops).
 - **Scroll** over it to resize.
 - **"Dance"** (or "show me your moves", `auren-ctl dance`, or Dance on the panel's Mascot page): it dances for
-  twenty seconds, across the screen and back to its place. Neri has a routine of her own: a groove, arms
-  overhead, disco, a turn over the top, a great jump and a wink; Auren and Veyra hop and sway along. A click,
-  picking it up, or anything you ask Auren ends it. On the Mac it dances on the spot.
+  twenty seconds, across the screen and back to its place. Neri has two routines of her own, and takes
+  turns: one is a groove, arms overhead, disco, a turn over the top, a great jump and a wink; in the other her
+  light goes out and comes back with a leap, she swims up like a jellyfish, sends a wave from hand to hand, spins
+  until she's dizzy, and bows. Auren and Veyra hop and sway along. A click, picking it up, or anything you ask
+  Auren ends it. On the Mac it dances on the spot.
 - **Hover**: it wakes up, looks at the pointer, and shows the hint. Anywhere else on screen, its eyes
   follow the pointer while it moves (when idle or speaking).
 
@@ -173,7 +175,8 @@ A mascot is a folder under `mascot/mascots/<name>/` with `<Name>.qml`, whose roo
   window leaves that room);
 - **functions:** `poke()`, `cheer()`, `dance()`/`stopDance()`. While `dancing`, `shell.qml` puts it where
   `dancePlace()` says. By default it hops on the beat (add `danceLean` to its lean); for moves of its own set
-  `ownDance` and draw from `beat` (40 of them) and `dw`, how much of the dance there is (0..1);
+  `ownDance` and draw from `beat` (40 of them) and `dw`, how much of the dance there is (0..1); with more than
+  one routine, set `routines` and draw the one `routine` says (its way over the screen is in `routes`);
 - **for drawing:** the clock `t`, `osc(hz, phase)`, `pulse()`, `mix()`, mood weights (`wListen`, `wSway`,
   `wWork`, `wSpeak`, `wAsk`, `wSleep`, `wError`…), `lv` (smoothed loudness), `hopA`/`squashA`,
   `happy`, `blink`, `lookX/Y`, `eyeShape`, `breath`. Shared pieces: `Zzz`, `Pointer`, `Sparkle`.

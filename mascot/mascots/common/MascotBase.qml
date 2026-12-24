@@ -136,12 +136,16 @@ Item {
   }
 
   // ---- the dance -----------------------------------------------------------------------------
-  // 40 beats at 120 a minute: a groove at home, a sweep across the screen, a turn over the top, the middle
-  // of the floor, and back home for the last pose. Anything that needs the mascot (a request, a question,
-  // being picked up) ends it at once. By default it hops and leans on the beat; a mascot with moves of its
-  // own sets ownDance and reads beat and dw (how much of the dance there is, so it fades in and out).
+  // 40 beats at 120 a minute, out over the screen and back home for the last pose. A mascot can know more than
+  // one routine (routines): it never does the same one twice in a row. Anything that needs the mascot (a
+  // request, a question, being picked up) ends it at once. By default it hops and leans on the beat; a mascot
+  // with moves of its own sets ownDance and reads beat and dw (how much of the dance there is, so it fades in
+  // and out).
   property bool dancing: false
   property bool ownDance: false
+  property int routines: 1
+  property int routine: 0            // the one it is doing
+  property int upNext: Math.floor(Math.random() * routines)
   property real danceT: 0
   property real dw: 0
   readonly property real beat: danceT * 2
@@ -161,6 +165,8 @@ Item {
     happyTimer.stop()
     hopA = squashA = 0
     danceT = 0
+    routine = upNext % routines
+    upNext = (routine + 1) % routines
     dancing = true
     if (!ownDance) happy = true
     return true
@@ -184,12 +190,21 @@ Item {
 
   // The way it goes, by the beat: how far from home it is (0: at home, 1: on the dance floor), and where on
   // the floor: x from the side home is on (0) to the other one (1), y from the top (0) to the bottom (1).
-  readonly property var route: [
+  readonly property var route: routes[routine]
+  readonly property var routes: [[
+    // a sweep across the screen, a turn over the top, the middle of the floor
     [0, 0, 0.05, 0.70], [4, 0, 0.05, 0.70], [6, 0.55, 0.20, 0.46], [8, 1, 0.48, 0.62], [10, 1, 0.74, 0.38],
     [12, 1, 0.95, 0.56], [14, 1, 0.90, 0.50], [16, 1, 0.76, 0.56], [18, 1, 0.80, 0.48], [20, 1, 0.94, 0.60],
     [22, 1, 0.74, 0.08], [24, 1, 0.50, 0.42], [27, 1, 0.50, 0.36], [30, 1, 0.50, 0.42], [32, 0.5, 0.30, 0.56],
     [34, 0, 0.05, 0.70], [40, 0, 0.05, 0.70]
-  ]
+  ], [
+    // up in four strokes to the middle, a spin there, a stagger, and home in two more
+    [0, 0, 0.10, 0.62], [5, 0, 0.10, 0.62], [6, 0.12, 0.13, 0.66], [7, 0.55, 0.20, 0.42], [8, 0.78, 0.25, 0.54],
+    [8.8, 0.95, 0.32, 0.30], [10, 1, 0.37, 0.42], [10.8, 1, 0.43, 0.18], [12, 1, 0.47, 0.32], [12.8, 1, 0.50, 0.12],
+    [15, 1, 0.50, 0.40], [20, 1, 0.50, 0.42], [22, 1, 0.55, 0.38], [24, 1, 0.45, 0.34], [26, 1, 0.50, 0.40],
+    [28, 1, 0.56, 0.52], [29.6, 1, 0.47, 0.55], [31, 1, 0.45, 0.56], [32, 0.72, 0.34, 0.36], [33, 0.48, 0.24, 0.46],
+    [34, 0.16, 0.12, 0.50], [35, 0, 0.10, 0.62], [40, 0, 0.10, 0.62]
+  ]]
   function dancePlace() { return { away: along1(1), x: along1(2), y: along1(3) } }
   // A smooth line through one column of the route that never swings past a point of it (monotone cubic).
   function along1(col) {

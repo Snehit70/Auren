@@ -1,6 +1,6 @@
 name: mascot
 
-# Tests the mascot on a branch, and films its dance (the pictures and the video are kept with the run).
+# Tests the mascot on a branch, and films its dances (the pictures and the video are kept with the run).
 on:
   push:
     branches: [feat/neri-dance]
@@ -47,12 +47,16 @@ jobs:
     runs-on: ubuntu-latest
     container: archlinux:latest            # the Qt that people run the mascot with
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        routine: [0, 1]
     steps:
       - run: pacman -Syu --noconfirm --needed git qt6-declarative qt6-shadertools mesa xorg-server-xvfb xorg-xauth ffmpeg ttf-dejavu
       - uses: actions/checkout@v4
       - run: |
           mkdir -p film
-          timeout 1200 xvfb-run -a -s "-screen 0 1920x1080x24" /usr/lib/qt6/bin/qml tests/mascot/film/dance.qml -- "$PWD/film" 2>&1 | tee film/log.txt
+          timeout 1200 xvfb-run -a -s "-screen 0 1920x1080x24" /usr/lib/qt6/bin/qml tests/mascot/film/dance.qml -- "$PWD/film" ${{ matrix.routine }} 2>&1 | tee film/log.txt
         shell: bash
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
@@ -63,6 +67,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: film
+          name: film-${{ matrix.routine }}
           path: film
           retention-days: 7

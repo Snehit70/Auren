@@ -11,6 +11,7 @@ Item {
   MascotBase { id: own; ownDance: true }
   MascotBase { id: busy }
   MascotBase { id: path }
+  MascotBase { id: two; ownDance: true; routines: 2 }
 
   TestCase {
     name: "MascotDance"
@@ -49,18 +50,33 @@ Item {
       compare(own.dw, 0)
       compare(own.hopA, 0)
     }
-    function test_the_way_begins_and_ends_at_home_and_stays_on_the_screen() {
+    function test_it_never_does_the_same_routine_twice_in_a_row() {
+      two.upNext = 1
+      for (var i = 0; i < 4; i++) {
+        verify(two.dance())
+        compare(two.routine, i % 2 ? 0 : 1)
+        two.stopDance()
+      }
+      verify(own.dance())
+      compare(own.routine, 0)           // it only knows one
+      own.stopDance()
+    }
+    function test_the_way_begins_and_ends_at_home_and_stays_on_the_screen_data() {
+      return [{ tag: "first", routine: 0, home: 34, across: 0.9 }, { tag: "second", routine: 1, home: 35, across: 0.5 }]
+    }
+    function test_the_way_begins_and_ends_at_home_and_stays_on_the_screen(data) {
       var before = null, far = 0
+      path.routine = data.routine
       for (var b = 0; b <= path.danceBeats; b += 0.05) {
         path.danceT = b / 2
         var p = path.dancePlace()
         verify(p.away >= 0 && p.away <= 1 && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1, "beat " + b)
-        if (b < 4 || b > 34) compare(p.away, 0)
+        if (b < 4 || b > data.home) compare(p.away, 0)
         if (before) verify(Math.abs(p.x - before.x) < 0.02 && Math.abs(p.y - before.y) < 0.03 && Math.abs(p.away - before.away) < 0.04, "a leap at beat " + b)
         before = p
         far = Math.max(far, p.x * p.away)
       }
-      verify(far > 0.9)                 // it does cross it
+      verify(far > data.across)         // it does go places
       path.danceT = 0
     }
   }

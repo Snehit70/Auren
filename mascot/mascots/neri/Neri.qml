@@ -15,7 +15,7 @@ import "../common"
 //   yes/no      weighs the two in her hands
 //   error       a quiet sorry: the bell low, wringing her hands, a peek up
 //   happy       a jump with both hands in the air
-//   dancing     twenty seconds of it, all over the screen (see the dance)
+//   dancing     twenty seconds of it, all over the screen: two routines, in turn (see the dance)
 //   asleep      settled under her bell, z's
 //   dragged     the jelly stretches from where you hold her, by the bell or by a tentacle; she holds on
 //               to her bell, the rest streams behind; let go and she wobbles back
@@ -35,6 +35,7 @@ MascotBase {
   implicitWidth: (16 + 2 * padX) * u
   implicitHeight: (19 + padTop + 1) * u
   ownDance: true
+  routines: 2
   reach: 6   // pulled hard, her tentacles leave the box by 1-2 units and her sparks trail further
   hitbox: hit
   bubbleAnchorY: (mood === "thinking" || awaiting ? padTop - 3 : padTop - 0.6) * u
@@ -87,6 +88,9 @@ MascotBase {
   property real weigh: 0
   property real sway3: 1              // how much the tentacles ripple
   property real orbit: 0
+  property real behind: 0             // spinning: how much of her back we see, 0..1
+  property real dizzy: 0              // lights circle her head, 0..1
+  property real halo: -1              // a wave of light going out from her, 0..1 (below 0: none)
   property real pullK: 0              // stretched this much along the way she is pulled
   property real pullA: 0              // that way, in degrees
   property vector2d grabAt: Qt.vector2d(0, 0)     // for bell.vert: the held spot, and how far it is pulled out
@@ -207,8 +211,11 @@ MascotBase {
     limbH: 1, reach: 0, leash: [0, 0],
     // the dance: how far she has turned over (rad) and which way; that in bodyTilt already (degrees); how much
     // her limbs turn with her; how far they rise with her; the last beat she heard; the moves of this moment
-    roll: 0, turns: [1, 1], rolled: 0, rr: 0, along: [0, 0], count: -1,
-    m: { x: 0, y: 0, tilt: 0, fl: 0, sw: 0, bo: 0, head: 0, lx: 0, ly: 0, open: 0, wink: 0, shine: -1, air: 0, hands: [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]] }
+    roll: 0, turns: [1, 1], rolled: 0, flick: 0, rr: 0, along: [0, 0], count: -1,
+    m: { x: 0, y: 0, tilt: 0, fl: 0, sw: 0, bo: 0, head: 0, lx: 0, ly: 0, open: 0, wink: 0, shine: -1, air: 0, lit: 0, hands: [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]],
+         // the second one's: her light out, eyes shut, head down, daze, a shake of the head, stretched, tentacles
+         // spread, and the spin: how much, how fast (0..1), how far round (rad)
+         dim: 0, shut: 0, duck: 0, daze: 0, shake: 0, tall: 0, fan: 0, spin: 0, fast: 0, round: 0, halo: -1 }
   })
   // [x outwards, y, angle, elbow angle, in front] for the left then the right hand
   readonly property var gestures: [
@@ -330,7 +337,7 @@ MascotBase {
   function during(span, a, b) { return ramp(span[0], span[0] + a, s.now) * (1 - ramp(span[1], span[1] + b, s.now)) }
 
   // ---- the dance ----------------------------------------------------------------------------
-  // Forty beats; the way across the screen is MascotBase's route.
+  // Forty beats; the way across the screen is MascotBase's route. The first routine:
   //    0  a groove at home, hands swapping        24  the middle of the floor: raise the roof
   //    4  arms overhead, swaying off across it    30  swims home, turning over once more
   //   12  disco: one hand on her hip, the other   34  crouch, and a great jump
@@ -339,7 +346,9 @@ MascotBase {
   function part(from, to, b) { return ramp(from - 0.35, from + 0.35, b) * (1 - ramp(to - 0.35, to + 0.35, b)) }
   function blend(a, b, k) { return [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k), mix(a[3], b[3], k), mix(a[4], b[4], k)] }
   function choreograph(dt) {
-    var S = s, M = S.m, b = beat, n = Math.floor(b), full = 2 * Math.PI
+    var S = s, M = S.m, full = 2 * Math.PI
+    M.dim = M.shut = M.duck = M.daze = M.shake = M.tall = M.fan = M.spin = M.fast = M.round = 0
+    M.halo = -1
     if (dw === 0) {
       S.count = -1
       if (S.roll !== 0) {                                // stopped halfway over: on to the nearest way up
@@ -347,8 +356,11 @@ MascotBase {
         S.roll = Math.abs(S.roll - up) < 0.004 ? 0 : near(S.roll, up, 7, dt)
       }
       S.rr = S.roll
-      return
-    }
+    } else if (routine === 1) secondDance(dt)
+    else firstDance(dt)
+  }
+  function firstDance(dt) {
+    var S = s, M = S.m, b = beat, n = Math.floor(b), full = 2 * Math.PI
     var groove = part(-2, 4, b), sway = part(4, 12, b), disco = part(12, 20, b), over = part(20, 24, b), roof = part(24, 30, b), swim = part(30, 34, b)
     var leap = part(34, 36, b), end = ramp(35.65, 36.35, b)
     var sw = M.sw = Math.cos(Math.PI * (b + 0.12))       // left, right: she leads the beat by a hair
@@ -357,6 +369,7 @@ MascotBase {
     var right = 1 - ramp(15.6, 16.4, b), way = 2 * right - 1, lean = way * (1 - 2 * high)
     var p = Math.max(0, Math.min(1, b - 34.9)), crouch = ramp(34.05, 34.7, b) * (1 - ramp(34.86, 35.0, b)), land = ramp(35.8, 35.95, b) * (1 - ramp(36.05, 36.7, b))
     M.air = b > 34.6 && b < 36.1 ? 1 : 0
+    M.lit = 0.35 * (1 - bo)
 
     M.x = 0.9 * groove * sw + 0.6 * sway * sw + 0.75 * disco * lean + 0.4 * roof * sw + 0.6 * swim * sw
     M.y = (0.35 - 1.1 * bo) * groove + (0.2 - 0.9 * bo) * sway + (0.3 - 0.8 * bo) * disco - 0.4 * over + (0.6 - 1.5 * bo) * roof - 0.3 * bo * swim
@@ -416,6 +429,112 @@ MascotBase {
       if (n === 37) burst(S.hand[1][0], S.hand[1][1], 7, 6)
     }
   }
+  // The second one:
+  //    0  her light goes out; it flickers, twice   20  a spin, faster and faster, tentacles flying
+  //    4  and back on, with a leap                 26  too fast: she staggers, dizzy, and shakes it off
+  //    6  up in four strokes, like a jellyfish     31  home in two more strokes
+  //   14  a wave, from hand to hand through her    35  a bow, and a wink
+  readonly property var strokes: [6, 8, 10, 12, 31, 33]
+  function secondDance(dt) {
+    var S = s, M = S.m, b = beat, n = Math.floor(b), full = 2 * Math.PI
+    var dark = part(-2, 3.85, b), pop = part(3.85, 5.5, b), wave = part(13.6, 20, b), spin = part(20, 26, b), daze = part(26, 31, b)
+    var jelly = part(5.5, 13.6, b) + part(31, 35, b), bow = ramp(34.65, 35.35, b)
+    function blip(at, wide) { var d = (b - at) / wide; return Math.exp(-d * d) }
+
+    // a stroke: her bell opens (wind), snaps shut and shoots her up (go), and she sinks under it (sink)
+    var p = 1.4
+    for (var i = 0; i < strokes.length; i++) if (b > strokes[i] - 0.55 && b <= strokes[i] + 1.45) p = b - strokes[i]
+    var wind = ramp(-0.55, -0.15, p) * (1 - ramp(-0.05, 0.12, p)), go = ramp(-0.05, 0.15, p) * (1 - ramp(0.35, 1.1, p))
+    var sink = p < -0.1 ? 1 - ramp(-0.55, -0.15, p) : ramp(0.5, 1.1, p)
+    // the wave: where it is now, from the left hand (-1) through her (0) to the right one (1), and back
+    var at = -1.4 * Math.cos(Math.PI * (b - 14) / 2)
+    function crest(x) { var d = (at - x) / 0.45; return Math.exp(-d * d) }
+    var mid = crest(0)
+    // the spin: four times round, ever faster, and a sudden stop
+    var x = Math.max(0, Math.min(1, (b - 20.1) / 5.9)), a0 = 0.85
+    M.spin = spin
+    M.fast = x < a0 ? x / a0 : (1 - x) / (1 - a0)
+    M.round = 4 * full * (x < a0 ? x * x / a0 : a0 + 2 * (x - a0) - (x - a0) * (x - a0) / (1 - a0))
+    // the leap out of the dark, the stagger, the bow
+    var crouch = ramp(3.35, 3.8, b) * (1 - ramp(3.92, 4.05, b)), j = Math.max(0, Math.min(1, (b - 4) / 1.3)), leap = 4 * j * (1 - j)
+    var reel = 1 - ramp(28.4, 30.4, b), r1 = Math.sin(Math.PI * 0.95 * b), r2 = Math.sin(Math.PI * 0.95 * b - 0.9)
+    var shake = ramp(29.9, 30.1, b) * (1 - ramp(30.8, 31.05, b))
+    var rise = ramp(35.1, 35.7, b) * (1 - ramp(35.95, 36.4, b)), fold = ramp(35.95, 36.6, b) * (1 - ramp(37.6, 38.2, b)), last = ramp(37.9, 38.4, b)
+    var bob = Math.abs(Math.sin(Math.PI * b))
+    M.air = b > 3.9 && b < 5.3 ? 1 : 0
+    M.bo = pop + jelly * go + wave * mid + spin * 0.8 + bow * Math.max(rise, last)
+
+    M.x = 1.0 * wave * at / 1.4 + 1.4 * daze * reel * r2
+    M.y = 1.3 * dark + 1.1 * crouch - 4.0 * leap + jelly * (0.9 * wind - 1.8 * go + 0.4 * sink) + wave * (0.5 - 1.8 * mid) - 1.5 * spin * M.fast
+          + daze * (0.7 + 0.4 * r1 * reel) + bow * (1.7 * fold - 0.9 * rise - 0.5 * last * bob)
+    M.tilt = 6 * wave * at / 1.4 + 6 * spin * M.fast * Math.sin(Math.PI * b * 0.6) + 16 * daze * reel * r1 + jelly * Math.max(-12, Math.min(12, S.wx * 0.22)) - 5 * bow * fold + 5 * bow * last
+    M.fl = -0.5 * dark + 0.9 * crouch + 0.7 * pop * (1 - 2 * leap) + jelly * (1.1 * wind - 1.3 * go + 0.55 * sink) + wave * (0.9 * mid - 0.2) + 1.0 * spin * M.fast + 0.25 * daze * r2 * reel + bow * 0.5 * fold
+    M.tall = 0.13 * jelly * go - 0.10 * jelly * wind - 0.10 * crouch + 0.07 * spin * M.fast
+    M.fan = jelly * (1.2 * sink - 0.9 * go + 0.6 * wind) + 1.8 * pop + 0.7 * wave * mid + 1.0 * daze + 0.8 * bow * fold
+    M.sw = -0.9 * wave * at / 1.4 - 0.8 * daze * reel * r2
+    M.head = 5 * wave * at / 1.4 + 7 * daze * reel * r2 - 4 * bow * last
+    M.lx = 0.7 * wave * at / 1.4 + 0.8 * daze * (1 - shake) * Math.cos(Math.PI * 2.2 * b)
+    M.ly = 0.5 * dark - 0.5 * crouch + jelly * (0.3 * wind - 0.6 * sink) - 0.25 * wave + 0.75 * daze * (1 - shake) * Math.sin(Math.PI * 2.2 * b) + 0.8 * bow * fold - 0.2 * bow * last
+    M.open = dark + jelly * (1 - go) + wave + daze + bow * (1 - fold)
+    M.wink = ramp(38.5, 38.7, b) * (1 - ramp(39.4, 39.65, b))
+    M.shut = dark * ramp(0.3, 1.2, b) * (1 - ramp(3.15, 3.35, b)) + daze * shake
+    M.duck = dark * ramp(0.2, 1.3, b) * (1 - ramp(3.15, 3.5, b)) + bow * fold
+    M.daze = daze * (1 - ramp(29.8, 30.2, b))
+    M.shake = 1.1 * daze * shake * Math.sin(Math.PI * 3.2 * b)
+    // her light: out, two flickers, a flash; then it goes with the moves
+    M.dim = ramp(0.4, 1.5, b) * (1 - ramp(3.92, 4.02, b)) * (1 - 0.6 * blip(2, 0.13) - 0.8 * blip(3, 0.15))
+    M.lit = (b > 4 ? 1.3 * Math.exp(-(b - 4) * 1.5) : 0) + 0.7 * jelly * go + 0.6 * wave * mid + 0.5 * spin * M.fast - 0.2 * daze + 0.5 * bow * last * (1 - ramp(39, 40, b))
+    M.halo = dancing && b > 4 && b < 5.7 ? (b - 4) / 1.7 : -1
+    var behindHer = M.round + Math.PI                    // spinning, a glint comes round when her face goes
+    M.shine = spin > 0.5 && M.fast > 0.15 ? (Math.cos(behindHer) > 0 ? 0.5 + 0.5 * Math.sin(behindHer) : -1) : b > 38.2 && b < 39.8 ? (b - 38.2) * 0.75 : -1
+
+    S.roll = Math.abs(S.roll - Math.round(S.roll / full) * full) < 0.004 ? 0 : near(S.roll, Math.round(S.roll / full) * full, 7, dt)
+    S.rr = S.roll + 0.6 * dw * (bodyTilt - S.rolled) * 0.0174533
+
+    for (var h = 0; h < 2; h++) {
+      var R = h === 1, sd = R ? 1 : -1, a = [0, 0, 0, 0, 0, 0], q
+      if (dark > 0) lay(a, dark, blend([3.4, 15.8, 6, 22, 0], [5.4, 14.6, 45, 40, 0], crouch))
+      if (pop > 0) lay(a, pop, [6.9, 2.6 + 0.4 * bob, 172, 84, 1])
+      if (jelly > 0) {                                   // out wide, one hard stroke down, and they float up again
+        lay(a, jelly * (wind + 0.001), [7.3, 7.4, 128, 70, 1])
+        lay(a, jelly * go, [2.9, 16.6, 6, 24, 0])
+        lay(a, jelly * sink, [6.9, 10.4 + 0.4 * Math.sin(Math.PI * b + h), 104, 60, 0])
+      }
+      if (wave > 0) lay(a, wave, [7.5 - 0.6 * crest(sd), 10.0 - 5.6 * crest(sd) + 1.7 * crest(0.4 * sd), 92 + 62 * crest(sd) - 40 * crest(0.45 * sd), 62 + 34 * crest(0.55 * sd), 1])
+      if (spin > 0) { q = flung(sd * Math.PI / 2); lay(a, spin, [sd * q[0], q[1], sd * q[2], sd * q[3], 0]) }
+      if (daze > 0) {
+        var bal = Math.sin(Math.PI * 0.95 * b + h * 2.2) * (0.25 + 0.75 * reel)
+        lay(a, daze, [6.5 + 0.4 * bal, 11.0 - 2.2 * bal, 98 + 24 * bal, 60, 0])
+      }
+      if (bow > 0) {                                     // up and out, then one over her belly: around her face, not through it
+        q = blend(blend([4.9, 13.3, 40, 45, 0], [6.9, 3.6, 168, 82, 1], ramp(35.0, 35.6, b)), R ? [-1.5, 12.9, -72, 40, 1] : [7.3, 10.4, 108, 62, 1], fold)
+        if (R) q[0] += 4.6 * Math.sin(Math.PI * fold)
+        lay(a, bow, blend(q, [6.9, 6.2 + 0.4 * bob, 142, 74, 1], last))
+      }
+      for (var k = 0; k < 5; k++) M.hands[h][k] = a[k] / Math.max(0.001, a[5])
+    }
+
+    if (dancing && n !== S.count) {
+      S.count = n
+      var stroke = strokes.indexOf(n) >= 0
+      if (n === 4) { burst(8, 7, 14, 13); S.nodV -= 5 }
+      if (stroke) { burst(8, 15, 5, 5); S.nodV -= 3 }
+      if (n === 4 || stroke) for (i = 0; i < 3; i++) S.tail[i][3] += 16
+      if (n >= 14 && n <= 20 && n % 2 === 0) burst(S.hand[n % 4 ? 0 : 1][0], S.hand[n % 4 ? 0 : 1][1], 4, 4)
+      if (n === 26) { S.nodV += 6; S.tiltV += 110 }
+      if (n === 38) for (h = 0; h < 2; h++) burst(S.hand[h][0], S.hand[h][1], 7, 6)
+    }
+    if (dancing && spin > 0.5 && M.fast > 0.3 && S.now > S.trailAt) {     // sparks fly off her fingertips
+      S.trailAt = S.now + 0.07
+      var f = S.hand[S.flick = 1 - S.flick]
+      emit(f[0], f[1], (f[0] - 8 - bodyX) * 1.6, -1.5 - 2 * Math.random(), 0.6 + Math.random() * 0.4, 0.8 + Math.random() * 0.8)
+    }
+  }
+  // Spinning, a tentacle that starts at angle a around her (0: in front) flies out: [x, y, angle, elbow angle, x of its root].
+  function flung(a) {
+    var M = s.m, v = M.fast, sn = Math.sin(a + M.round), cs = Math.cos(a + M.round)
+    return [mix(3.2, 7.6, v) * sn, mix(16.6, 12.0, v) + 0.6 * cs, 74 * v * sn, 56 * v * sn, 2.4 * sn]
+  }
   function lay(a, w, h) { put(a, w, h[0], h[1], h[2], h[3], h[4]) }
 
   // ---- one step -----------------------------------------------------------------------------
@@ -425,6 +544,7 @@ MascotBase {
     var hw = S.happyW = near(S.happyW, happy ? 1 : 0, happy ? 14 : 7, dt)
     var D = dw, M = S.m                                  // the dance: how much, and its moves
     choreograph(dt)
+    var spun = D * M.spin
 
     // -- carried by the pointer: her parts have weight, so each stays behind and springs after her.
     //    They feel a tamed speed (never above 46 units a second), or a flick would tear her apart.
@@ -531,7 +651,7 @@ MascotBase {
     var lies = bodyTilt - S.rolled                       // the tilt springs; a turn over the top is added to it
     S.rolled = S.roll * 57.29578
     S.tiltV += ((tilt - lies) * 70 - 10 * S.tiltV) * dt; bodyTilt = lies + S.tiltV * dt + S.rolled
-    stretch = near(stretch, Math.max(-0.12, Math.min(0.12, -S.vy * 0.008)) - 0.15 * squashA * own, 24, dt)
+    stretch = near(stretch, Math.max(-0.12, Math.min(0.12, -S.vy * 0.008)) - 0.15 * squashA * own + D * M.tall, 24, dt)
 
     // -- the bell follows late: its hem trails, opens as she falls, pinches as she pushes
     spring(S.hem, Math.max(-2.2, Math.min(2.2, -S.vx * 0.10 - S.tiltV * 0.012 - cx * 0.055)), Math.max(-1.8, Math.min(1.8, -S.vy * 0.085 - cy * 0.045)) + 0.5 * sorry + 0.35 * sl - 0.35 * eureka, 13, 0.42, dt)
@@ -541,10 +661,10 @@ MascotBase {
     flare = S.fl[0]; bellTilt = S.fl[1]
     liftR = near(liftR, 1.75 * hear + 0.25 * tug, 8, dt)
     liftL = near(liftL, -0.25 * hear + 0.25 * tug, 8, dt)
-    bellY = near(bellY, 0.75 * sorry + 0.95 * sl + 0.35 * dz - 0.5 * peekUp - 0.8 * tugs - 0.35 * hw - 0.25 * ask - 0.35 * D * M.bo, 9, dt)
+    bellY = near(bellY, 0.75 * sorry + 0.95 * sl + 0.35 * dz - 0.5 * peekUp - 0.8 * tugs - 0.35 * hw - 0.25 * ask - 0.35 * D * M.bo + 1.0 * D * M.duck, 9, dt)
     ripple = 0.10 + 0.05 * calm + 0.16 * hear * L + 0.12 * talk * L - 0.05 * sl
-    light = near(light, off ? 0 : 0.18 + 0.12 * Math.max(0, -pinch) * amp + (hear + talk) * L * 0.6 + think * (0.25 + 0.25 * Math.sin(now * 3)) + 0.3 * eureka + 0.4 * hw - 0.12 * sl - 0.1 * sorry + typing * (0.15 + 0.25 * rush + 0.45 * peekUp) + D * (0.15 + 0.35 * (1 - M.bo)), 14, dt)
-    handLight = near(handLight, off ? 0 : 0.2 + 0.55 * typing + 0.6 * talk * L + 0.8 * hw + 0.6 * eureka + 0.5 * ask + 0.3 * mouseW - 0.2 * sl + 0.75 * D, 10, dt)
+    light = near(light, off ? 0 : mix(0.18 + 0.12 * Math.max(0, -pinch) * amp + (hear + talk) * L * 0.6 + think * (0.25 + 0.25 * Math.sin(now * 3)) + 0.3 * eureka + 0.4 * hw - 0.12 * sl - 0.1 * sorry + typing * (0.15 + 0.25 * rush + 0.45 * peekUp) + D * (0.15 + M.lit), -1.0, D * M.dim), 14, dt)
+    handLight = near(handLight, off ? 0 : mix(0.2 + 0.55 * typing + 0.6 * talk * L + 0.8 * hw + 0.6 * eureka + 0.5 * ask + 0.3 * mouseW - 0.2 * sl + 0.75 * D, -0.8, D * M.dim), 10, dt)
     rim = D > 0.3 ? M.shine : eureka > 0.02 ? ((now % 6.4) - 4.6) * 1.1 : think > 0.3 ? (now * 0.45 % 1.6) : -1
 
     // -- the head and face
@@ -568,24 +688,25 @@ MascotBase {
     eyeX = near(eyeX, lx, 26, dt); eyeY = near(eyeY, ly, 26, dt)
     S.tn = S.tn || [0, 0, 0, 0]                            // the head turns after the eyes
     spring(S.tn, lx * 0.62 + 0.25 * hear, ly * (0.5 + 0.45 * typing) + 0.55 * nodOff, 9, 0.75, dt)
-    turnX = S.tn[0]; turnY = S.tn[1] + S.nod * 0.9
+    turnX = mix(S.tn[0] + D * M.shake, 1.7 * Math.sin(M.round), spun); turnY = S.tn[1] + S.nod * 0.9 + 0.5 * D * M.duck
+    behind = spun * ramp(0.35, -0.05, Math.cos(M.round))
     var J = S.jelly, face = 0.55 * Math.exp(-(S.grip[0] * S.grip[0] + S.grip[1] * S.grip[1]) / 14)     // held by the face, it comes along
     headX = turnX * 0.5 - S.vx * 0.012 + Math.max(-0.6, Math.min(0.6, -cx * 0.014)) + J[0] * face
-    headY = turnY * 0.38 - S.vy * 0.016 + 0.32 * typing - 0.12 * sl + 0.7 * nodOff + Math.max(-0.4, Math.min(0.4, -cy * 0.01)) + J[1] * face
+    headY = turnY * 0.38 - S.vy * 0.016 + 0.32 * typing - 0.12 * sl + 0.7 * nodOff + 0.4 * D * M.duck + Math.max(-0.4, Math.min(0.4, -cy * 0.01)) + J[1] * face
     headRoll = near(headRoll, 5 * hear + 5 * ask * sway - 4 * sorry + 4 * sl + 2.5 * think - 4 * wave + 5 * nodOff + typing * (2.5 * S.lean * (1 - musing) - 3 * musing + 4 * wind + 5 * peekUp) + D * M.head, mix(7, 12, D), dt)
 
     var lid = off || asleep ? 0 : dz ? 0.5 - 0.42 * nodOff : 1 - typing * (0.16 + 0.2 * wind + 0.1 * rush - 0.2 * slip) * (1 - peekUp) * (1 - musing) - 0.10 * think * (1 - eureka)
-    lid *= 1 - blink
+    lid *= (1 - blink) * (1 - D * M.shut) * (1 - 0.35 * D * M.daze)
     lidL = near(lidL, lid, blink > 0 ? 60 : 14, dt)
     lidR = near(lidR, lid * (1 - 0.16 * think * (1 - eureka)) * (1 - D * M.wink), blink > 0 ? 60 : mix(14, 24, D), dt)
-    wideE = near(wideE, hear * 0.8 + eureka + 0.18 * hopA + (an === "catch" && A < 2.6 ? 0.6 : 0) + 0.5 * peekUp + 0.8 * held + 1.0 * slip, 14, dt)
+    wideE = near(wideE, hear * 0.8 + eureka + 0.18 * hopA + (an === "catch" && A < 2.6 ? 0.6 : 0) + 0.5 * peekUp + 0.8 * held + 1.0 * slip + 0.6 * D * M.daze, 14, dt)
     happyE = near(happyE, Math.max(happy || glad || delighted || D > 0.3 && M.open < 0.5 ? 1 : 0, wave > 0.6 ? 1 : 0, an === "catch" && A > 2.7 && A < 3.5 ? 1 : 0), 20, dt)
     sadE = near(sadE, sorry, 10, dt)
     var syll = 0.55 + 0.45 * Math.sin(now * 21) * Math.sin(now * 13.3 + 1)
-    var mo = talk * (S.quiet > 0.18 ? 0 : Math.min(1, L * 1.15) * syll) + 0.75 * hw + 0.5 * eureka + 0.4 * (an === "catch" && A > 1.1 && A < 2.7 ? 1 : 0) + 0.45 * wave + held * (0.35 + 0.5 * S.whee) * (1 - wSpeak) + 0.6 * glad + 0.45 * slip + 0.35 * rush + 0.55 * peekUp + D * (0.3 + 0.35 * M.bo)
+    var mo = talk * (S.quiet > 0.18 ? 0 : Math.min(1, L * 1.15) * syll) + 0.75 * hw + 0.5 * eureka + 0.4 * (an === "catch" && A > 1.1 && A < 2.7 ? 1 : 0) + 0.45 * wave + held * (0.35 + 0.5 * S.whee) * (1 - wSpeak) + 0.6 * glad + 0.45 * slip + 0.35 * rush + 0.55 * peekUp + D * mix(0.3 + 0.35 * M.bo, 0.12, Math.max(M.daze, M.duck))
     S.mouth = near(S.mouth, mo, 28, dt); mouthO = S.mouth
-    mouthW = near(mouthW, D > 0.4 || hw > 0.4 || wave > 0.4 || glad || delighted ? 0.95 : talk > 0.3 ? 0.55 + 0.45 * Math.sin(now * 9.1) : held > 0.5 ? 0.3 : think > 0.3 ? 0.3 : hear > 0.3 ? 0.35 : eureka > 0.3 || an === "catch" && A < 2.7 ? 0.25 : typing > 0.3 ? (peekUp > 0.4 || rush > 0.4 ? 0.8 : slip > 0.4 || wind > 0.4 ? 0.22 : 0.4) : sl > 0.5 ? 0.25 : 0.55, 16, dt)
-    smile = near(smile, -1.1 * sorry + (1 - sorry) * (think > 0.3 ? 0.1 + 0.8 * eureka : ask > 0.3 ? 0.5 : typing > 0.3 ? 0.35 + 0.65 * Math.max(peekUp, rush) - 0.5 * slip - 0.25 * wind : 0.9), 12, dt)
+    mouthW = near(mouthW, D * Math.max(M.daze, M.duck) > 0.4 ? 0.35 : D > 0.4 || hw > 0.4 || wave > 0.4 || glad || delighted ? 0.95 : talk > 0.3 ? 0.55 + 0.45 * Math.sin(now * 9.1) : held > 0.5 ? 0.3 : think > 0.3 ? 0.3 : hear > 0.3 ? 0.35 : eureka > 0.3 || an === "catch" && A < 2.7 ? 0.25 : typing > 0.3 ? (peekUp > 0.4 || rush > 0.4 ? 0.8 : slip > 0.4 || wind > 0.4 ? 0.22 : 0.4) : sl > 0.5 ? 0.25 : 0.55, 16, dt)
+    smile = near(smile, -1.1 * sorry + (1 - sorry) * (think > 0.3 ? 0.1 + 0.8 * eureka : ask > 0.3 ? 0.5 : typing > 0.3 ? 0.35 + 0.65 * Math.max(peekUp, rush) - 0.5 * slip - 0.25 * wind : 0.9 - 1.2 * D * M.daze), 12, dt)
     blush = near(blush, off ? 0 : 0.55 + 0.45 * hw + 0.3 * wave + 0.25 * sl - 0.2 * think + 0.35 * typing * peekUp + 0.4 * D, 6, dt)
 
     // -- the mouse pointer: she carries it from place to place and clicks
@@ -679,6 +800,7 @@ MascotBase {
         var kick = held * (1 - stream) * Math.sin(now * 8.5 + i * 2.1)
         tx3 += 1.0 * kick; ty3 -= 0.5 * held * (1 - stream) * (1 + Math.cos(now * 8.5 + i * 2.1)); ta += 28 * kick
       }
+      tx3 += D * M.fan * e
       if (S.rr !== 0) {                                   // dancing: they turn with her
         var ox = tx3 - 8 - X, oy = ty3 - 8 - Y, cs = Math.cos(S.rr), sn = Math.sin(S.rr)
         tx3 = 8 + X + ox * cs - oy * sn; ty3 = 8 + Y + ox * sn + oy * cs
@@ -689,10 +811,13 @@ MascotBase {
       tl[0] -= S.cx * drag * dt
       tl[1] -= S.cy * 0.66 * dt
       tx3 += e * 1.6 * ramp(5, 28, S.cy)
-      spring(tl, tx3, ty3, 5 * D + (i === 1 ? 8.5 - 0.5 * stream : mix(8.5 + (i ? 0.4 : 0.9) * stream, 42, rush)), mix(0.45, 0.8, i === 1 ? 0 : rush), dt)
+      var fly = spun > 0.001 ? flung(i === 1 ? 0 : e * 2.51) : null
+      if (fly) { tx3 = mix(tx3, 8 + X + fly[0], spun); ty3 = mix(ty3, fly[1] + Y, spun); ta = mix(ta, fly[2], spun) }
+      spring(tl, tx3, ty3, mix(5 * D + (i === 1 ? 8.5 - 0.5 * stream : mix(8.5 + (i ? 0.4 : 0.9) * stream, 42, rush)), 45, spun), mix(0.45, 0.8, Math.max(spun, i === 1 ? 0 : rush)), dt)
       ta = ta * 0.0174533 - S.rr
       if (S.limb === 2 + i) { if (dragging) pin(tl, dt); ta = mix(ta, heldAngle(2 + i, tl), S.grab) }
-      curve(2 + i, 8 + e * 1.7, 9.4, tl[0], tl[1], ta, e * 0.25 + (typing + sl) * e * 0.55 - S.rr, i === 1 ? 8.0 : 7.2, 5 * D + (i === 1 ? 9 : mix(9, 26, rush)), dt)
+      curve(2 + i, 8 + (fly ? mix(e * 1.7, fly[4], spun) : e * 1.7), 9.4, tl[0], tl[1], ta, (fly ? mix(e * 0.25, fly[3] * 0.0174533, spun) : e * 0.25) + (typing + sl) * e * 0.55 - S.rr,
+            i === 1 ? 8.0 : 7.2, mix(5 * D + (i === 1 ? 9 : mix(9, 26, rush)), 38, spun), dt)
       if (i !== 1) S.also[i ? 1 : 0] = rush
     }
 
@@ -722,7 +847,9 @@ MascotBase {
     weigh = sway
     cover = 0.3 + 0.27 * typing * (1 - wind)
     sway3 = near(sway3, 1 - 0.6 * typing - 0.5 * sl - 0.4 * sorry + 0.6 * hw + 0.4 * D, 6, dt)
-    orbit = now * 1.5
+    orbit += (1.5 + 2.5 * D * M.daze) * dt
+    dizzy = D * M.daze
+    halo = D > 0 ? M.halo : -1
   }
   property real catchW: 0
   function bellTiltFor(hear, think, ask, sway, now) { return -3 * hear + 2 * think * Math.sin(now * 0.9 - 1.2) - 3 * ask * sway + 0.8 * Math.sin(now * 0.8 - 1.4) }
@@ -797,18 +924,20 @@ MascotBase {
   }
   // A hand: spring its tip to where the moods want it, then lay the arm to it.
   function solve(h, a, side, typing, hold, dt) {
-    var S = s, n = 1 / Math.max(0.001, a[5]), v = S.hand[h]
+    var S = s, n = 1 / Math.max(0.001, a[5]), v = S.hand[h], spun = dw * S.m.spin
     var gx = side * a[0] * n, gy = a[1] * n - 8, r = mix(s.rr, bodyTilt * 0.0174533, s.held)
     var mine = S.limb === h ? S.grab : 0, free = 1 - mine
     carry(v, 1.3 * (1 - hold * free), dt)
     spring(v, mix(8 + gx * Math.cos(r) - gy * Math.sin(r) + S.pull[0] + S.swing[0] + S.leash[0] + S.along[0], grabX, mine), mix(8 + gx * Math.sin(r) + gy * Math.cos(r) + S.pull[1] + S.swing[1] + S.leash[1] + S.along[1], grabY + S.rest, mine),
-           mix(mix(mix(mix(15, 22, dw), 44, typing), 26, hold), 9, mine), mix(0.56, 0.8, typing), dt)
+           mix(mix(mix(mix(mix(15, 22, dw), 44, typing), 45, spun), 26, hold), 9, mine), mix(0.56, 0.8, Math.max(typing, spun)), dt)
     if (dragging && S.limb === h) pin(v, dt)
     S.front[h] = near(S.front[h], a[4] * n > 0.45 ? 1 : 0, 16, dt)
     var out = mix(a[3] * n, 26, mine), ang = side * a[2] * n * 0.0174533 - s.rr
     if (mine > 0.01) ang = mix(ang, heldAngle(h, v), mine)
     var up = ramp(55, 80, out)                       // a raised arm starts higher, at her side
-    curve(h, 8 + side * (2.5 + 1.3 * up), 9.3 - 0.6 * up, v[0], v[1], ang, side * out * 0.0174533 - s.rr, 7.4, mix(17, 28, typing) + 4 * dw, dt)
+    var rx = side * (2.5 + 1.3 * up)
+    if (spun > 0.001) rx = mix(rx, flung(side * Math.PI / 2)[4], spun)
+    curve(h, 8 + rx, 9.3 - 0.6 * up, v[0], v[1], ang, side * out * 0.0174533 - s.rr, 7.4, mix(mix(17, 28, typing) + 4 * dw, 38, spun), dt)
   }
   // Lay a tentacle of a given length from its root (on the body) to its tip; the middle follows late.
   function curve(i, rx, ry, tx, ty, tipA, outA, len, w, dt) {
@@ -915,6 +1044,30 @@ MascotBase {
     vertexShader: "bell.vert.qsb"
     fragmentShader: "bell.frag.qsb"
   }
+  component Face: ShaderEffect {
+    property bool back: false                 // the back of her head: the same, with the face moved out of the picture
+    readonly property Item source: headArt
+    readonly property vector2d size: Qt.vector2d(8.8, 6.44)
+    readonly property vector2d turn: Qt.vector2d(c.turnX, back ? 20 : c.turnY)
+    readonly property vector2d look: Qt.vector2d(c.eyeX, c.eyeY)
+    readonly property vector2d open: Qt.vector2d(c.lidL, c.lidR)
+    readonly property real wide: c.wideE
+    readonly property real happy: c.happyE
+    readonly property real sad: c.sadE
+    readonly property real mouth: c.mouthO
+    readonly property real mouthW: c.mouthW
+    readonly property real smile: c.smile
+    readonly property real blush: c.blush
+    readonly property real glow: c.light
+    readonly property real grey: c.off ? 1 : 0
+    readonly property real px: c.px
+    x: (3.6 + c.headX) * c.u
+    y: (4.35 + c.headY) * c.u
+    width: size.x * c.u
+    height: size.y * c.u
+    rotation: c.headRoll
+    fragmentShader: "face.frag.qsb"
+  }
   component Body: Item {
     width: 16 * c.u
     height: 19 * c.u
@@ -934,15 +1087,16 @@ MascotBase {
     width: size * 1.5 * c.u
     height: width
   }
-  // thinking: lights circling her, behind and in front
+  // thinking, or dizzy: lights circling her, behind and in front
   component Orbit: Repeater {
     property bool ahead: false
+    readonly property real much: Math.max(c.wSway, c.dizzy)
     model: 4
     Mote {
       required property int index
       readonly property real a: c.orbit + index * Math.PI / 2
-      visible: c.wSway > 0.01 && (Math.sin(a) > 0) === ahead
-      opacity: c.wSway * (0.85 + 0.15 * Math.sin(a))
+      visible: much > 0.01 && (Math.sin(a) > 0) === ahead
+      opacity: much * (0.85 + 0.15 * Math.sin(a))
       size: 1.0 + 0.45 * Math.sin(a) + 0.2 * Math.sin(c.orbit * 3 + index)
       x: (8 + 7.8 * Math.cos(a) + c.bodyX) * c.u - width / 2
       y: (3.2 + 1.5 * Math.sin(a) - 1.6 * Math.cos(a) * 0.5 + 0.4 * Math.sin(a * 2 + index) + c.bodyY) * c.u - height / 2
@@ -956,6 +1110,15 @@ MascotBase {
     width: 16 * c.u
     height: 19 * c.u
 
+    // her light comes back on
+    Mote {
+      visible: c.halo >= 0
+      opacity: 0.8 * Math.pow(1 - Math.max(0, c.halo), 1.6)
+      size: 5 + 13 * Math.sqrt(Math.max(0, c.halo))
+      x: (8 + c.bodyX) * c.u - width / 2
+      y: (7 + c.bodyY) * c.u - height / 2
+    }
+
     Orbit { }
 
     Body { Bell { source: backArt; depth: -1 } }
@@ -967,29 +1130,8 @@ MascotBase {
     Tentacle { id: handR; m: c; source: armArt; wave: 0.12 * c.sway3; phase: c.t * 2.6 + 0.6; thick: 1.42 + 0.3 * c.hitR; glow: c.handLight + 0.8 * c.hitR }
 
     Body {
-      ShaderEffect {
-        readonly property Item source: headArt
-        readonly property vector2d size: Qt.vector2d(8.8, 6.44)
-        readonly property vector2d turn: Qt.vector2d(c.turnX, c.turnY)
-        readonly property vector2d look: Qt.vector2d(c.eyeX, c.eyeY)
-        readonly property vector2d open: Qt.vector2d(c.lidL, c.lidR)
-        readonly property real wide: c.wideE
-        readonly property real happy: c.happyE
-        readonly property real sad: c.sadE
-        readonly property real mouth: c.mouthO
-        readonly property real mouthW: c.mouthW
-        readonly property real smile: c.smile
-        readonly property real blush: c.blush
-        readonly property real glow: c.light
-        readonly property real grey: c.off ? 1 : 0
-        readonly property real px: c.px
-        x: (3.6 + c.headX) * c.u
-        y: (4.35 + c.headY) * c.u
-        width: size.x * c.u
-        height: size.y * c.u
-        rotation: c.headRoll
-        fragmentShader: "face.frag.qsb"
-      }
+      Face { visible: c.behind < 1 }
+      Face { back: true; visible: c.behind > 0; opacity: c.behind }
       Bell { }
     }
 
