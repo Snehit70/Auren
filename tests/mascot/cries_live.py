@@ -82,13 +82,15 @@ try:
     expect("starting up says nothing", within=2)
     ipc("poke")
     expect("a poke", "bubble/pet")
-    time.sleep(0.15)
+    time.sleep(0.08)
+    if '"cry":"pet"' not in ipc("state"):
+        failures.append("streaming did not reach the puppet")
     put(prefs, {"mascot": "neri", "neriVoice": "pip", "neriVolume": 0.5})
     expect("another voice says hello", "pip/hello")
     print("volume", re.search(r"--volume=(\S+)", lines()[-1]).group(1))
     state("listening")
     time.sleep(0.6)
-    if players() != "0":
+    if players() != "0" or '"cry":' in ipc("state"):
         failures.append("still playing into the microphone")
     ipc("poke")
     expect("nothing while listening", within=1)

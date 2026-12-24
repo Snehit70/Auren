@@ -84,6 +84,19 @@ Item {
       pass(c, 0.02)
       compare(heard, ["question", "pet"])
     }
+    function test_output_delay_and_late_signal_after_hush() {
+      var c = make({ outputDelay: 0.012 })
+      c.begin("pet")
+      pass(c, 0.01)
+      compare(c.loud, 0)
+      pass(c, 0.05)
+      verify(c.loud > 0.9)
+      c.talking = true
+      c.begin("pet")
+      pass(c, 0.05)
+      compare(c.loud, 0)
+      verify(!c.busy)
+    }
     function test_work_needs_a_move() {
       var c = make()
       c.mood = "working"

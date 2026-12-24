@@ -723,6 +723,6 @@ ShellRoot {
       root.savePos()
       return "reset"
     }
-    function state(): string { return JSON.stringify({ hidden: place.hidden, size: place.size, x: root.posX, y: root.posY, mood: mascot.mood, mascot: root.kind }) }
+    function state(): string { return JSON.stringify({ hidden: place.hidden, size: place.size, x: root.posX, y: root.posY, mood: mascot.mood, mascot: root.kind, cry: cries.clip || undefined }) }
   }
 }

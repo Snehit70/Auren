@@ -50,6 +50,7 @@ MascotBase {
   readonly property real puff: noteLevel * (0.65 + 0.35 * highNote)
   readonly property real land: song === "drop" ? stress : 0
   readonly property real yawn: song === "sleepy" ? puff : 0
+  readonly property real asking: song === "oops" ? 0 : wAsk
 
   readonly property real px: 0.75 / (u * Screen.devicePixelRatio)    // about a pixel, in units
 
@@ -173,7 +174,7 @@ MascotBase {
     S.nodV += 5 * S.held
     if (S.whee > 0.5 || v > 40) {
       if (mood === "idle" && !awaiting) S.gladTill = S.now + 0.55
-      if (mood !== "error") burst(8 + S.pull[0], 11 + S.pull[1], 8, 6)
+      if (mood !== "error") burst(8 + S.pull[0], (voiceBox && voiceBox.on ? 14 : 11) + S.pull[1], 8, 6)
     }
   }
 
@@ -479,7 +480,7 @@ MascotBase {
     spring(S.desk, desk ? 1 : 0, 0, 17, desk ? 0.55 : 1, dt); keysW = Math.max(0, S.desk[0])
     var musing = typing * during(S.muse, 0.2, 0.2), slip = typing * during(S.slip, 0.08, 0.15), rush = typing * during(S.rush, 0.2, 0.25)
     var wind = typing * ramp(S.enter - 0.52, S.enter - 0.24, now) * (1 - ramp(S.enter - 0.16, S.enter - 0.035, now))    // Enter: all the way up, and down
-    var think = wSway * (1 - hw) * loose, ask = wAsk * (1 - hw) * loose, hear = wListen * loose, talk = wSpeak * (1 - hw) * loose, sorry = wError * loose
+    var think = wSway * (1 - hw) * loose, ask = asking * (1 - hw) * loose, hear = wListen * loose, talk = wSpeak * (1 - hw) * loose, sorry = wError * loose
     var dz = drowsy && !hovered && !asleep && !off ? 1 : 0
 
     // -- swimming: a quick pinch, a slow opening; she rises on the pinch and sinks after it
@@ -556,7 +557,8 @@ MascotBase {
     X += S.leash[0]; Y += S.leash[1]
     // A tug lifts her chin. On release the bell compresses on the first note, then springs open.
     var tugUp = song === "lift" || song.indexOf("carry-") === 0 ? stress : 0
-    bodyX = X; bodyY = Y + 0.78 * land - 0.52 * tugUp - 0.48 * yawn
+    var nod = song === "oops" ? 0.46 * stress : song === "question" || song === "hello" ? -0.4 * stress : 0
+    bodyX = X; bodyY = Y + 0.78 * land - 0.52 * tugUp - 0.48 * yawn + nod
     var lies = bodyTilt - S.rolled                       // the tilt springs; a turn over the top is added to it
     S.rolled = S.roll * 57.29578
     S.tiltV += ((tilt - lies) * 70 - 10 * S.tiltV) * dt; bodyTilt = lies + S.tiltV * dt + S.rolled
@@ -609,9 +611,11 @@ MascotBase {
     lidR = near(lidR, lid * (1 - 0.16 * think * (1 - eureka)) * (1 - D * M.wink), blink > 0 ? 60 : mix(14, 24, D), dt)
     wideE = near(wideE, hear * 0.8 + eureka + 0.18 * hopA + (an === "catch" && A < 2.6 ? 0.6 : 0) + 0.5 * peekUp + 0.8 * held + 1.0 * slip, 14, dt)
     happyE = near(happyE, Math.max(happy || glad || delighted || D > 0.3 && M.open < 0.5 ? 1 : 0, wave > 0.6 ? 1 : 0, an === "catch" && A > 2.7 && A < 3.5 ? 1 : 0), 20, dt)
-    sadE = near(sadE, sorry, 10, dt)
+    sadE = near(sadE, song === "oops" ? 1 : sorry, song === "oops" ? 24 : 10, dt)
     var syll = 0.55 + 0.45 * Math.sin(now * 21) * Math.sin(now * 13.3 + 1)
-    var mo = talk * (S.quiet > 0.18 ? 0 : Math.min(1, L * 1.15) * syll) + 0.75 * hw + 0.5 * eureka + 0.4 * (an === "catch" && A > 1.1 && A < 2.7 ? 1 : 0) + 0.45 * wave + held * (0.35 + 0.5 * S.whee) * (1 - wSpeak) + 0.6 * glad + 0.45 * slip + 0.35 * rush + 0.55 * peekUp + D * (0.3 + 0.35 * M.bo)
+    // Between real cries she smiles with her lips closed.
+    var grin = voiceBox && !voiceBox.still ? 0 : 0.75 * hw + held * (0.35 + 0.5 * S.whee) * (1 - wSpeak) + 0.6 * glad
+    var mo = talk * (S.quiet > 0.18 ? 0 : Math.min(1, L * 1.15) * syll) + grin + 0.5 * eureka + 0.4 * (an === "catch" && A > 1.1 && A < 2.7 ? 1 : 0) + 0.45 * wave + 0.45 * slip + 0.35 * rush + 0.55 * peekUp + D * (0.3 + 0.35 * M.bo)
     mouthPose = near(mouthPose, mo, 28, dt)
     mouthWPose = near(mouthWPose, D > 0.4 || hw > 0.4 || wave > 0.4 || glad || delighted ? 0.95 : talk > 0.3 ? 0.55 + 0.45 * Math.sin(now * 9.1) : held > 0.5 ? 0.3 : think > 0.3 ? 0.3 : hear > 0.3 ? 0.35 : eureka > 0.3 || an === "catch" && A < 2.7 ? 0.25 : typing > 0.3 ? (peekUp > 0.4 || rush > 0.4 ? 0.8 : slip > 0.4 || wind > 0.4 ? 0.22 : 0.4) : sl > 0.5 ? 0.25 : 0.55, 16, dt)
     smile = near(smile, -1.1 * sorry + (1 - sorry) * (think > 0.3 ? 0.1 + 0.8 * eureka : ask > 0.3 ? 0.5 : typing > 0.3 ? 0.35 + 0.65 * Math.max(peekUp, rush) - 0.5 * slip - 0.25 * wind : 0.9), 12, dt)
@@ -662,7 +666,7 @@ MascotBase {
       }
       if (ask > 0.01) put(a, ask, 6.3, 11.4 - 1.7 * sway * (R ? 1 : -1), 118, 66, 1)
       if (sorry > 0.01) put(a, sorry, 0.75 + 0.22 * Math.sin(now * 5.2 + h * 3.1) * (1 - peek), 12.5 + 0.28 * Math.sin(now * 5.2 + h * 3.1 + 1.5) * (1 - peek), -35, 44, 1)
-      if (yawn > 0.01 && R) put(a, 1.6 * yawn, 1.0, 11.0, -115, 50, 1)
+      if (yawn > 0.01 && R) put(a, 2.8 * yawn, 1.1, 9.6, -115, 50, 1)
       if (sl > 0.01) put(a, sl, 2.0 + h * 0.5, 12.6 + h * 0.5, -78, 52, 1)
       if (hw > 0.01) put(a, hw, 6.6 + 0.6 * Math.sin(now * 13 + h), 3.2 + 0.5 * Math.cos(now * 13), 172 + 12 * Math.sin(now * 13), 82, 1)
       if (R && wave > 0.01) put(a, wave, 7.0 + 1.0 * Math.sin(A * 11.5), 4.4 + 0.3 * Math.cos(A * 23), 175 + 30 * Math.sin(A * 11.5 - 0.9), 80, 1)
@@ -1113,8 +1117,8 @@ MascotBase {
         property real hx: 0
         property real hy: 0
         readonly property real side: index ? 1 : -1
-        visible: c.wAsk > 0.01
-        opacity: c.wAsk
+        visible: c.asking > 0.01
+        opacity: c.asking
         size: 2.6 + 0.9 * c.weigh * side
         x: (hx + 0.35 * side) * c.u - width / 2
         y: (hy - 1.5 + 0.15 * c.osc(1.1, index * 0.4)) * c.u - height / 2
@@ -1150,8 +1154,8 @@ MascotBase {
     }
 
     Text {
-      visible: c.wAsk > 0.01
-      opacity: c.wAsk
+      visible: c.asking > 0.01
+      opacity: c.asking
       text: "?"
       color: c.gold
       font.family: Qt.platform.os === "osx" ? "Menlo" : "monospace"
