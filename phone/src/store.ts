@@ -224,7 +224,7 @@ export const lower = () => { Keyboard.dismiss(); set({ raised: false, find: null
 export const focus = () => set(s => ({ typing: s.typing + 1 }));
 export const openSheet = (sheet: Sheet | null) => { Keyboard.dismiss(); set({ sheet }); };
 export const push = (page: string) => { Keyboard.dismiss(); set(s => ({ route: [...s.route, page], sheet: null })); };
-export const pop = () => set(s => ({ route: s.route.slice(0, -1) }));
+export const pop = () => { Keyboard.dismiss(); set(s => ({ route: s.route.slice(0, -1) })); };
 
 /** Whatever is on top closes first. False when there is nothing left, so Android leaves the app. */
 export function back(): boolean {

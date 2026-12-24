@@ -9,12 +9,13 @@ import { ReducedMotionConfig, ReduceMotion } from 'react-native-reanimated';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AskSheet } from './Ask';
 import { DeskShell } from './DeskShell';
-import { Appear, Swap } from './fade';
+import { Swap } from './fade';
 import { touch } from './guard';
 import { Choose, Pair, suggest, Welcome } from './Pair';
 import { PlainShell } from './PlainShell';
 import { Settings } from './Settings';
 import { Sheets } from './Sheets';
+import { Stack } from './Stack';
 import { back, links, say, useApp, usePick } from './store';
 import { Plain, T, useDark, useLook, useRoom } from './theme';
 import { Button, Do } from './ui';
@@ -69,11 +70,7 @@ function Pages() {
       <View style={at.fill} importantForAccessibility={s.n > 0 || s.viewer ? 'no-hide-descendants' : 'auto'}>
         {first === 'welcome' ? <Welcome /> : first === 'choose' && !trying ? <Choose /> : first === 'simple' ? <PlainShell /> : first === 'companion' ? <DeskShell /> : null}
       </View>
-      {s.n > 0 && (
-        <Appear key={top} style={[StyleSheet.absoluteFill, { backgroundColor: c.bg }]}>
-          {top.startsWith('pair:') ? <Pair page={top} /> : <Settings page={top} />}
-        </Appear>
-      )}
+      <Stack route={s.route}>{page => (page.startsWith('pair:') ? <Pair page={page} /> : <Settings page={page} />)}</Stack>
       <Swap id={s.viewer ? 'viewer' : ''} ms={180} style={StyleSheet.absoluteFill}>{s.viewer && <Plain><Viewer ids={s.viewer} /></Plain>}</Swap>
       <Sheets />
       <AskSheet />

@@ -1,8 +1,7 @@
 /** From an unpaired phone to the first request: what Auren is, the code, the camera, and which look you want. */
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, StyleSheet, TextInput, View } from 'react-native';
-import Animated, { cancelAnimation, Easing, useAnimatedProps, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
+import { AccessibilityInfo, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { Desk } from './Desk';
@@ -14,6 +13,7 @@ import { Command } from './Sheets';
 import { back, begin, offer, openSheet, pop, push, say, setLook, useApp, useName, useNow, usePick } from './store';
 import { COLORS, face, Painted, Plain, T, useColors, useLook, useRoom } from './theme';
 import { Button, Do, Hair, IconButton, Row, s as ui, Toggle } from './ui';
+import { Wire } from './Wire';
 
 const HOME = 'https://github.com/kvm404/Auren';
 const Share = () => <Do icon="share-network" onPress={() => tell(engine().shareText(`${HOME}#install`))}>Send the install link to my PC</Do>;
@@ -85,7 +85,7 @@ function Scan() {
   const [slow, setSlow] = useState(false);
   const [box, setBox] = useState(260);
   const busy = useRef(false);
-  const covered = useApp(s => !!s.sheet);
+  const covered = useApp(s => !!s.sheet || s.route.at(-1) !== 'pair:scan');
   const inset = useSafeAreaInsets();
   const paste = () => push('pair:paste');
   const open = !!may?.granted;
@@ -161,36 +161,13 @@ function Paste() {
   );
 }
 
-const Dash = Animated.createAnimatedComponent(Path);
-/** The phone at one end and the PC at the other. The line grows as far as pairing got, and breaks where it stopped. */
-function Wire({ part, broken, moving }: { part: number; broken: boolean; moving: boolean }) {
-  const c = useColors();
-  const still = useReducedMotion();
-  const x = useSharedValue(0);
-  const flow = useSharedValue(0);
-  useEffect(() => { x.value = still ? part : withTiming(part, { duration: 500, easing: Easing.out(Easing.cubic) }); }, [part, still, x]);
-  useEffect(() => {
-    if (moving && !still) flow.value = withRepeat(withTiming(1, { duration: 900 }), -1, true);
-    return () => cancelAnimation(flow);
-  }, [moving, still, flow]);
-  const grown = useAnimatedProps(() => ({ d: `M4 20H${4 + 192 * x.value}`, opacity: 1 - flow.value * 0.35 }));
-  const end = 4 + 192 * part;
-  return (
-    <View style={at.wire} accessible={false} importantForAccessibility="no-hide-descendants">
-      <Icon name="device-mobile" size={44} />
-      <Svg style={at.fill} height={40} viewBox="0 0 200 40" preserveAspectRatio="none">
-        <Path d="M4 20H196" stroke={c.hair} strokeWidth={4} strokeLinecap="round" />
-        <Dash animatedProps={grown} stroke={broken ? c.bad : c.accent} strokeWidth={4} strokeLinecap="round" />
-        {broken && <Path d={`M${end - 4} 10L${end + 6} 30`} stroke={c.bad} strokeWidth={4} strokeLinecap="round" />}
-      </Svg>
-      <Icon name="desktop-tower" size={44} color={part === 1 && !broken ? c.text : c.second} />
-    </View>
-  );
-}
 /** P6 to P9. */
 function Trying() {
-  const s = usePick(a => ({ p: a.pairing, ts: a.system.tailscale, nb: a.system.netbird }));
-  const p = s.p;
+  const s = usePick(a => ({ p: a.pairing, ts: a.system.tailscale, nb: a.system.netbird, here: a.route.includes('pair:trying') }));
+  // While it slides away it still says how pairing ended.
+  const kept = useRef(s.p);
+  if (s.here) kept.current = s.p;
+  const p = kept.current;
   const now = useNow(1000, !!p?.until);
   const pc = p?.pc || 'your PC';
   const quit = () => { back(); };
@@ -242,15 +219,15 @@ function Choice() {
   const s = usePick(a => ({ look: a.look, first: !!a.pairing?.first, aloud: a.prefs.readAloud, can: a.voice.status !== 'unsupported', have: a.voice.status === 'ready' }));
   return (
     <View style={[at.fill, { backgroundColor: c.bg, paddingTop: inset.top }]}>
-      <Animated.ScrollView contentContainerStyle={[at.choose, { paddingHorizontal: margin }]}>
+      <ScrollView contentContainerStyle={[at.choose, { paddingHorizontal: margin }]}>
         <View style={at.paired}><Icon name="check-circle" weight={2} size={28} color={c.good} /><T size="title" weight="bold" style={ui.shrink} accessibilityRole="header">{`Paired with ${name}.`}</T></View>
         {s.first && <T size="second" color="second" style={ui.gap4}>{`Pairing also started a fresh conversation on ${name}.`}</T>}
         <T color="second" style={ui.gap12}>How should Auren look?</T>
         <Looks on={s.look} pick={setLook} />
         <Row title="Read replies aloud" more={s.can && !s.have ? 'The voice is a 66 MB download.' : undefined}
-          right={<Toggle label="Read replies aloud" on={s.aloud} onChange={on => { tell(engine().prefer('readAloud', on)); if (on && s.can && !s.have) tell(engine().voices('get')); }} />} />
+          icon="speaker-high" right={<Toggle label="Read replies aloud" on={s.aloud} onChange={on => { tell(engine().prefer('readAloud', on)); if (on && s.can && !s.have) tell(engine().voices('get')); }} />} />
         {s.aloud && s.can && !s.have && <VoiceModel />}
-      </Animated.ScrollView>
+      </ScrollView>
       <View style={{ paddingHorizontal: margin, paddingTop: 8, paddingBottom: inset.bottom + 12 }}><Button onPress={begin}>Start</Button></View>
     </View>
   );
@@ -266,6 +243,5 @@ const at = StyleSheet.create({
   scene: { flex: 1, justifyContent: 'flex-start' }, scanTop: { flexDirection: 'row', paddingHorizontal: 8 }, aim: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   scanFoot: { paddingHorizontal: 24, paddingTop: 20, alignItems: 'center', gap: 16, backgroundColor: '#000000B0' }, paste: { alignSelf: 'stretch', maxWidth: 420 },
   field: { fontSize: 17, minHeight: 96, textAlignVertical: 'top', borderBottomWidth: 2, marginTop: 16, paddingVertical: 10 },
-  wire: { flexDirection: 'row', alignItems: 'center', gap: 14, marginVertical: 36, maxWidth: 420, alignSelf: 'center', width: '100%' },
   choose: { paddingTop: 20, paddingBottom: 16, maxWidth: 640, width: '100%', alignSelf: 'center' }, paired: { flexDirection: 'row', alignItems: 'center', gap: 10 },
 });

@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import type { PressableProps, StyleProp, ViewStyle } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { Easing, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, interpolateColor, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Appear } from './fade';
 import { Icon } from './icons';
@@ -12,9 +12,9 @@ import type { IconName } from './icons';
 import { Plain, T, useColors, useRoom } from './theme';
 import type { TProps } from './theme';
 
-/** Something to press, at least 48 dp, that dips a little under the finger and shows a ring for a keyboard. */
-export function Press({ children, style, label, on, off, role = 'button', slop, ...rest }: Omit<PressableProps, 'children' | 'style' | 'role'> & {
-  children: ReactNode; style?: StyleProp<ViewStyle>; label?: string; on?: boolean; off?: boolean; role?: PressableProps['accessibilityRole']; slop?: number;
+/** Something to press, at least 48 dp, that dips a little under the finger and shows a ring for a keyboard. A `wash` colours in behind it instead. */
+export function Press({ children, style, label, on, off, role = 'button', slop, wash, ...rest }: Omit<PressableProps, 'children' | 'style' | 'role'> & {
+  children: ReactNode; style?: StyleProp<ViewStyle>; label?: string; on?: boolean; off?: boolean; role?: PressableProps['accessibilityRole']; slop?: number; wash?: boolean;
 }) {
   const c = useColors();
   const [ring, setRing] = useState(false);
@@ -22,7 +22,7 @@ export function Press({ children, style, label, on, off, role = 'button', slop, 
     <Pressable
       accessibilityRole={role} accessibilityLabel={label} accessibilityState={{ selected: on, disabled: off, checked: role === 'radio' || role === 'switch' ? on : undefined }}
       hitSlop={slop} onFocus={() => setRing(true)} onBlur={() => setRing(false)} {...rest}
-      style={({ pressed }) => [style, { opacity: off ? 0.4 : pressed ? 0.62 : 1 }, ring && { outlineColor: c.text, outlineWidth: 3, outlineOffset: 2, outlineStyle: 'solid' }]}
+      style={({ pressed }) => [style, wash && pressed ? { backgroundColor: c.quiet } : { opacity: off ? 0.4 : pressed ? 0.62 : 1 }, ring && { outlineColor: c.text, outlineWidth: 3, outlineOffset: 2, outlineStyle: 'solid' }]}
     >
       {children}
     </Pressable>
@@ -69,15 +69,15 @@ export function IconButton({ name, label, onPress, weight, color, size = 24, off
 export const Hair = ({ style }: { style?: StyleProp<ViewStyle> }) => <View style={[s.hair, { backgroundColor: useColors().hair }, style]} />;
 
 /** One line of a list: a title, its value or what it means, and what is on the right. */
-export function Row({ title, more, value, icon, right, onPress, color, on, role, busy, note, label }: {
-  title: string; more?: string; value?: string; icon?: IconName; right?: ReactNode; onPress?: () => void; color?: TProps['color']; on?: boolean;
+export function Row({ title, more, value, icon, tint, right, onPress, color, on, role, busy, note, label }: {
+  title: string; more?: string; value?: string; icon?: IconName; tint?: string; right?: ReactNode; onPress?: () => void; color?: TProps['color']; on?: boolean;
   role?: PressableProps['accessibilityRole']; busy?: boolean; note?: string; label?: string;
 }) {
   const c = useColors();
   const { huge } = useRoom();
   const body = (
     <>
-      {icon && <Icon name={icon} color={color && color !== 'text' ? c[color] : c.text} />}
+      {icon && <Icon name={icon} color={tint ?? c[color ?? 'text']} />}
       <View style={s.fill}>
         <T size="row" weight="semi" color={color}>{title}</T>
         {!!more && <T size="second" color="second" style={s.gap2}>{more}</T>}
@@ -89,25 +89,58 @@ export function Row({ title, more, value, icon, right, onPress, color, on, role,
     </>
   );
   return onPress
-    ? <Press onPress={onPress} on={on} role={role} label={label ?? [title, value, more, note].filter(Boolean).join(', ')} style={s.row}>{body}</Press>
+    ? <Press wash onPress={onPress} on={on} role={role} label={label ?? [title, value, more, note].filter(Boolean).join(', ')} style={[s.row, s.wash]}>{body}</Press>
     : <View style={s.row} accessible={!right} accessibilityLabel={label}>{body}</View>;
 }
 export function Toggle({ on, onChange, label }: { on: boolean; onChange: (on: boolean) => void; label: string }) {
   const c = useColors();
   const x = useSharedValue(on ? 1 : 0);
   useEffect(() => { x.value = withTiming(on ? 1 : 0, { duration: 160 }); }, [on, x]);
-  const knob = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * 20 }] }));
+  const knob = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(x.value, [0, 1], [c.second, c.bg]), transform: [{ translateX: x.value * 20 }, { scale: 0.8 + x.value * 0.2 }] }));
+  const track = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(x.value, [0, 1], [`${c.accent}00`, c.accent]), borderColor: interpolateColor(x.value, [0, 1], [c.second, c.accent]) }));
   return (
-    <Pressable accessibilityRole="switch" accessibilityState={{ checked: on }} accessibilityLabel={label} hitSlop={10} onPress={() => onChange(!on)}
-      style={[s.track, { backgroundColor: on ? c.accent : 'transparent', borderColor: on ? c.accent : c.second }]}>
-      <Animated.View style={[s.knob, { backgroundColor: on ? c.bg : c.second }, knob]} />
+    <Pressable accessibilityRole="switch" accessibilityState={{ checked: on }} accessibilityLabel={label} hitSlop={10} onPress={() => onChange(!on)}>
+      <Animated.View style={[s.track, track]}><Animated.View style={[s.knob, knob]} /></Animated.View>
     </Pressable>
   );
 }
-export const Radio = ({ on }: { on: boolean }) => {
+/** The tick grows out of the ring's middle. */
+export function Radio({ on }: { on: boolean }) {
   const c = useColors();
-  return on ? <Icon name="check-circle" weight={2} color={c.accent} /> : <View style={[s.radio, { borderColor: c.second }]} />;
-};
+  const x = useSharedValue(on ? 1 : 0);
+  useEffect(() => { x.value = withTiming(on ? 1 : 0, { duration: 200, easing: Easing.out(Easing.cubic) }); }, [on, x]);
+  const ring = useAnimatedStyle(() => ({ opacity: 1 - x.value }));
+  const tick = useAnimatedStyle(() => ({ opacity: x.value, transform: [{ scale: 0.25 + x.value * 0.75 }] }));
+  return (
+    <View style={s.pick}>
+      <Animated.View style={[s.radio, { borderColor: c.second }, ring]} />
+      <Animated.View style={[s.tick, tick]}><Icon name="check-circle" weight={2} color={c.accent} /></Animated.View>
+    </View>
+  );
+}
+/** One of a few, side by side. What marks the choice slides to it. */
+export function Segments<K extends string>({ all, on, pick, label }: { all: [K, string, IconName][]; on: K; pick: (k: K) => void; label: string }) {
+  const c = useColors();
+  const [w, setW] = useState(0);
+  const at = Math.max(0, all.findIndex(([k]) => k === on));
+  const x = useSharedValue(at);
+  useEffect(() => { x.value = withTiming(at, { duration: 220, easing: Easing.bezier(0.2, 0, 0, 1) }); }, [at, x]);
+  const each = w / all.length;
+  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * each }] }));
+  return (
+    <View style={[s.segments, { backgroundColor: c.quiet }]} accessibilityRole="radiogroup" accessibilityLabel={label}>
+      <View style={s.cells} onLayout={e => setW(e.nativeEvent.layout.width)}>
+        <Animated.View style={[s.thumb, { width: each, backgroundColor: c.dark ? '#FFFFFF2B' : '#FFFFFF' }, slide]} />
+        {all.map(([k, name, icon]) => (
+          <Press key={k} role="radio" on={k === on} label={name} onPress={() => pick(k)} style={s.segment}>
+            <Icon name={icon} size={22} weight={k === on ? 2 : 0} color={k === on ? c.accent : c.second} />
+            <T size="second" weight="semi" color={k === on ? 'text' : 'second'} center>{name}</T>
+          </Press>
+        ))}
+      </View>
+    </View>
+  );
+}
 
 export function Spin({ color, size = 20 }: { color?: string; size?: number }) {
   const c = useColors();
@@ -200,10 +233,13 @@ export const s = StyleSheet.create({
   dot: { position: 'absolute', top: 10, right: 10, width: 11, height: 11, borderRadius: 6, borderWidth: 2 },
   hair: { height: StyleSheet.hairlineWidth * 2, alignSelf: 'stretch' },
   row: { minHeight: 60, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  wash: { marginHorizontal: -12, paddingHorizontal: 12, borderRadius: 12 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 8 }, wrap: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 20 },
   value: { flexShrink: 1, maxWidth: '55%', textAlign: 'right' },
   track: { width: 52, height: 32, borderRadius: 16, borderWidth: 2, padding: 4, justifyContent: 'center' }, knob: { width: 20, height: 20, borderRadius: 10 },
-  radio: { width: 21, height: 21, borderRadius: 11, borderWidth: 2, margin: 1.5 },
+  pick: { width: 24, height: 24 }, radio: { width: 21, height: 21, borderRadius: 11, borderWidth: 2, margin: 1.5 }, tick: { position: 'absolute' },
+  segments: { borderRadius: 14, padding: 4 }, cells: { flexDirection: 'row' }, thumb: { position: 'absolute', top: 0, bottom: 0, left: 0, borderRadius: 10 },
+  segment: { flex: 1, minHeight: 64, paddingVertical: 8, alignItems: 'center', justifyContent: 'center', gap: 4 },
   bar: { height: 4, borderRadius: 2, marginTop: 8, overflow: 'hidden' },
   shade: { backgroundColor: '#00000080' },
   sheet: { position: 'absolute', bottom: 0, alignSelf: 'center', borderTopLeftRadius: 24, borderTopRightRadius: 24, overflow: 'hidden' },
