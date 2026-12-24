@@ -31,7 +31,7 @@ key Down Down; sleep 0.5; grim "$out/2-mascot.png"
 key Right Down Right Right Return; check "Pip with the keyboard" '.neriVoice == "pip" and .mascot == "neri"'
 grim "$out/3-pip.png"
 key Down Right; check "a bit louder" '.neriVolume == 0.65'
-key Up Right Return; check "off" '.neriVoice == "off"'
+key Up Right Right Right Return; check "off" '.neriVoice == "off"'
 grim "$out/4-off.png"
 key Down Return; check "the row after it is still the speech bubble" '.bubble == false'
 kill $shell $daemon $keyboard
