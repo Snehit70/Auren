@@ -64,6 +64,7 @@ def players():
 seen, failures = 0, []
 put(prefs, {"mascot": "neri", "neriVoice": "bubble"})
 state("idle")
+(tmp / "runtime/level").write_text("0.423\n")          # left over from the last request, as on a real desktop
 log = (tmp / "log").open("w")
 shell = subprocess.Popen(["qs", "-p", str(REPO / "mascot")], env=env, stdout=log, stderr=log)
 
@@ -100,6 +101,12 @@ try:
     state("thinking")
     state("idle", awaiting=True, question="Send it?", until=time.time() + 60)
     expect("a question", "pip/question")
+    for n in range(20):
+        (tmp / "runtime/level").write_text(f"0.{30 + n}\n")
+        if n == 10:
+            ipc("cry", "pet")
+        time.sleep(0.05)
+    expect("nothing while Auren's voice sounds", within=0.8)
     state("error", detail="No internet")
     expect("sorry", "pip/oops")
     state("idle")

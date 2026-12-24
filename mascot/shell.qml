@@ -115,8 +115,12 @@ ShellRoot {
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
-    onLoaded: root.level = Math.max(0, Math.min(1, parseFloat(text()) || 0))
+    onLoaded: {
+      root.level = Math.max(0, Math.min(1, parseFloat(text()) || 0))
+      if (root.level > 0.02) sounding.restart()
+    }
   }
+  Timer { id: sounding; interval: 600 }      // the last value can stay in the file after the sound is over
 
   // ---- theme colours for the bubble (Omarchy's current theme) -------------------------------
   property color bg: "#101315"
@@ -307,7 +311,7 @@ ShellRoot {
     dancing: root.dancing
     danced: mascot.danceT >= 20
     asleep: root.asleep
-    talking: root.level > 0.02
+    talking: sounding.running
     elsewhere: root.st.origin === "phone"
     stopped: root.st.detail === "cancelled" || root.st.detail === "heard nothing"
     onCry: (clip) => root.sing(clip)
