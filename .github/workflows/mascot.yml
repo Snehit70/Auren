@@ -1,0 +1,129 @@
+name: mascot
+
+# Tests the mascot on a branch, and films its dance (the pictures and the video are kept with the run).
+on:
+  push:
+    branches: [ci/mascot-pr]
+permissions:
+  contents: read
+concurrency:
+  group: mascot-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pc:
+    if: github.repository == 'Snehit70/Auren'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: uv run ruff check src tests
+      - if: success() || failure()
+        run: uv run pytest -q
+
+  qml:
+    if: github.repository == 'Snehit70/Auren'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y qt6-declarative-dev-tools qt6-qpa-plugins qml6-module-qtquick qml6-module-qtquick-window qml6-module-qtqml-workerscript qml6-module-qttest
+      - run: /usr/lib/qt6/bin/qmltestrunner -input tests/mascot
+        env:
+          QT_QPA_PLATFORM: offscreen
+          QT_QUICK_BACKEND: software
+      - if: success() || failure()
+        run: python3 tests/test_mascot_bubble.py
+
+  live:                                    # the real mascot on a headless desktop: what she says, and when
+    if: github.repository == 'Snehit70/Auren'
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    timeout-minutes: 15
+    steps:
+      - run: pacman -Syu --noconfirm --needed git quickshell qt6-wayland sway mesa python procps-ng ttf-dejavu pipewire-audio wireplumber dbus
+      - run: setcap -r /usr/bin/sway            # a container may not run a program that asks for extra rights
+      - uses: actions/checkout@v4
+      - run: /usr/lib/qt6/bin/qmlformat omarchy-plugin/Panel.qml > /dev/null      # it needs Omarchy's shell to run: only read it here
+      - run: |
+          export XDG_RUNTIME_DIR=$(mktemp -d)
+          echo "output * resolution 1920x1080" > sway.conf
+          WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway -c sway.conf > sway.log 2>&1 &
+          for i in $(seq 50); do ls "$XDG_RUNTIME_DIR"/wayland-? 2>/dev/null && break; sleep 0.2; done
+          ls "$XDG_RUNTIME_DIR"/wayland-? || { cat sway.log; exit 1; }
+          export WAYLAND_DISPLAY=$(basename "$(ls "$XDG_RUNTIME_DIR"/wayland-? | head -1)")
+          timeout 180 python tests/mascot/cries_live.py || { tail -20 sway.log; exit 1; }
+        shell: bash
+
+      - name: Measure real playback on a private PipeWire sink
+        if: success() || failure()
+        shell: bash
+        run: |
+          export XDG_RUNTIME_DIR=$(mktemp -d)
+          timeout 45 dbus-run-session -- bash -euc '
+            test ! -e "$XDG_RUNTIME_DIR/pipewire-0"
+            pipewire >pw.log 2>&1 &
+            for i in {1..50}; do test -e "$XDG_RUNTIME_DIR/pipewire-0" && break; sleep 0.1; done
+            wireplumber >wp.log 2>&1 &
+            pw-cli create-node adapter "{ factory.name=support.null-audio-sink node.name=neri media.class=Audio/Sink object.linger=true audio.position=[ FL FR ] }"
+            sleep 2
+            wpctl status
+            python tests/mascot/cry_latency.py
+          ' || { cat pw.log wp.log; exit 1; }
+
+  panel:                                   # the bar panel in Omarchy's own shell: the voice switch works
+    if: github.repository == 'Snehit70/Auren'
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    timeout-minutes: 15
+    steps:
+      - run: pacman -Syu --noconfirm --needed git quickshell qt6-wayland qt6-5compat qt6-multimedia sway mesa jq grim wtype inotify-tools procps-ng ttf-jetbrains-mono-nerd
+      - run: setcap -r /usr/bin/sway
+      - uses: actions/checkout@v4
+      - run: |
+          git clone -q --depth 1 -b v4.6.1 https://github.com/omacom/omarchy /opt/omarchy
+          export XDG_RUNTIME_DIR=$(mktemp -d)
+          echo "output * resolution 1920x1080" > sway.conf
+          WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway -c sway.conf > sway.log 2>&1 &
+          for i in $(seq 50); do ls "$XDG_RUNTIME_DIR"/wayland-? 2>/dev/null && break; sleep 0.2; done
+          ls "$XDG_RUNTIME_DIR"/wayland-? || { cat sway.log; exit 1; }
+          export WAYLAND_DISPLAY=$(basename "$(ls "$XDG_RUNTIME_DIR"/wayland-? | head -1)")
+          OMARCHY_PATH=/opt/omarchy timeout 180 bash tests/mascot/panel_live.sh "$PWD/panel"
+        shell: bash
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: panel
+          path: panel
+
+  film:
+    if: github.repository == 'Snehit70/Auren'
+    runs-on: ubuntu-latest
+    container: archlinux:latest            # the Qt that people run the mascot with
+    timeout-minutes: 30
+    steps:
+      - run: pacman -Syu --noconfirm --needed git qt6-declarative qt6-shadertools mesa xorg-server-xvfb xorg-xauth ffmpeg ttf-dejavu
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p film
+          timeout 1200 xvfb-run -a -s "-screen 0 1920x1080x24" /usr/lib/qt6/bin/qml tests/mascot/film/dance.qml -- "$PWD/film" 2>&1 | tee film/log.txt
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          QSG_RHI_BACKEND: opengl
+      - run: |
+          ffmpeg -loglevel error -framerate 30 -i film/screen-%04d.jpg -vf scale=1280:-2 -pix_fmt yuv420p -crf 20 film/dance.mp4
+          rm film/screen-*.jpg
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: film
+          path: film
+          retention-days: 7
