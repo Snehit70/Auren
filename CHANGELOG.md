@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Your mascot dances.** Say "dance" (or `auren-ctl dance`, or Dance on the panel's Mascot page) and it takes the
+  screen for twenty seconds, then goes back to its place. Neri has a routine of her own: arms overhead, disco, a
+  turn over the top, a big jump and a wink. Click it, or ask Auren something, and it stops.
+
 ## 0.1.16
 
 ### Added
