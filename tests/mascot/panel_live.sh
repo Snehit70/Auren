@@ -20,7 +20,9 @@ jq -n '{version: 1, bar: {position: "top", layout: {left: [], centerBegin: [], c
 wtype -s 600000 & keyboard=$!      # a keyboard that stays plugged in: one that comes and goes takes the focus with it
 quickshell -p "$OMARCHY_PATH/shell" > "$out/shell.log" 2>&1 & shell=$!
 ask() { quickshell ipc -p "$OMARCHY_PATH/shell" call -- "$@"; }
-for _ in $(seq 60); do ask kvm404.auren open > /dev/null 2>&1 && break; sleep 0.5; done
+for _ in $(seq 60); do quickshell ipc -p "$OMARCHY_PATH/shell" show 2>/dev/null | grep -q kvm404.auren && break; sleep 0.5; done
+sleep 4                                  # the bar builds itself again once the theme is read, and that closes the panel
+ask kvm404.auren open
 key() { for k in "$@"; do wtype -k "$k"; sleep 0.25; done; }
 check() { sleep 0.5; echo "$1: $(jq -c . "$prefs")"; jq -e "$2" "$prefs" > /dev/null || { echo "FAIL $1"; failed=1; }; }
 failed=0
