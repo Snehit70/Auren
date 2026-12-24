@@ -3,7 +3,7 @@ import QtQuick.Window
 import "../../../mascot/mascots/neri"
 
 // Draws Neri's dance frame by frame, the way shell.qml moves her over a 1920x1080 screen: every frame of the
-// screen, and twice a beat her alone, enlarged. Run: qml dance.qml -- <folder to save the pictures in>
+// screen, and every third frame her alone, enlarged. Run: qml dance.qml -- <folder to save the pictures in>
 Window {
   id: win
   width: 1920; height: 1080
@@ -55,7 +55,7 @@ Window {
     var name = String(n).padStart(4, "0")
     screenItem.grabToImage(function(r) {
       save(r, "screen-" + name + ".jpg")
-      var close = n >= before && (n - before) % 7 === 0
+      var close = n >= before && (n - before) % 3 === 0
       n++
       if (!close) { next(); return }
       neri.grabToImage(function(r2) { save(r2, "close-" + name + ".png"); next() }, Qt.size(neri.width * 2, neri.height * 2))

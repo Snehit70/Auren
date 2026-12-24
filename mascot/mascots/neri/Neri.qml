@@ -386,12 +386,18 @@ MascotBase {
       if (groove > 0) lay(a, groove, blend([4.9, 13.3, 40, 45, 0], [6.8, 8.8, 135, 66, 1], swap))
       if (sway > 0) lay(a, sway, blend([6.0 + 1.5 * sd * late, 3.4 + 0.5 * Math.abs(late), 172 - 24 * sd * late, 82, 1],
                                        blend([7.2, 9.4, 112, 66, 1], [6.4, 2.8, 174, 84, 1], swap), ramp(7.6, 8.4, b)))
-      if (disco > 0) lay(a, disco, blend([3.9, 12.4, -95, 62, 1], blend([-1.8, 13.4, -50, 40, 1], [7.4, 2.6, 162, 84, 1], high), R ? right : 1 - right))
+      if (disco > 0) {                                     // out and around her: straight up would be through her face
+        var on = R ? right : 1 - right, point = blend([-1.8, 13.4, -50, 40, 1], [7.4, 2.6, 162, 84, 1], high)
+        point[0] += 4.6 * Math.sin(Math.PI * high)
+        point = blend([3.9, 12.4, -95, 62, 1], point, on)
+        point[0] += 1.6 * Math.sin(Math.PI * on)
+        lay(a, disco, point)
+      }
       if (over > 0) lay(a, over, [7.1 + 0.3 * sw * sd, 7.6 + 0.6 * late, 125 + 14 * late, 68, 1])
       if (roof > 0) lay(a, roof, blend([5.2, 5.8, 150, 82, 1], [5.9, 1.7, 178, 84, 1], ease(1.15 - 1.5 * bo)))
       if (swim > 0) {
         var f = Math.PI * b + (R ? 0 : Math.PI)
-        lay(a, swim, [4.9 + 2.3 * Math.cos(f), 8 + 4.2 * Math.sin(f), 110 - 60 * Math.sin(f), 66, 1])
+        lay(a, swim, [6.8 + 1.0 * Math.cos(f), 8 + 4.2 * Math.sin(f), 110 - 60 * Math.sin(f), 66, 1])
       }
       if (leap > 0) lay(a, leap, blend([5.6, 14.0, 60, 40, 0], [6.8, 2.4, 176, 84, 1], ramp(34.8, 35.05, b)))
       if (end > 0) lay(a, end, R ? [6.5 + 0.2 * sw, 2.5, 172 + 6 * sw, 84, 1] : [3.9, 12.4, -95, 62, 1])
