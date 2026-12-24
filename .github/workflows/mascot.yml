@@ -3,7 +3,7 @@ name: mascot
 # Tests the mascot on a branch, and films its dance (the pictures and the video are kept with the run).
 on:
   push:
-    branches: [feat/neri-dance]
+    branches: [feat/neri-dance, feat/neri-voice]
 permissions:
   contents: read
 concurrency:
@@ -41,6 +41,24 @@ jobs:
           QT_QUICK_BACKEND: software
       - if: success() || failure()
         run: python3 tests/test_mascot_bubble.py
+
+  live:                                    # the real mascot on a headless desktop: what she says, and when
+    if: github.repository == 'Snehit70/Auren'
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    timeout-minutes: 15
+    steps:
+      - run: pacman -Syu --noconfirm --needed git quickshell qt6-wayland sway mesa python procps-ng ttf-dejavu
+      - uses: actions/checkout@v4
+      - run: /usr/lib/qt6/bin/qmlformat omarchy-plugin/Panel.qml > /dev/null      # it needs Omarchy's shell to run: only read it here
+      - run: |
+          export XDG_RUNTIME_DIR=$(mktemp -d)
+          echo "output * resolution 1920x1080" > sway.conf
+          WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway -c sway.conf > sway.log 2>&1 &
+          for i in $(seq 50); do ls "$XDG_RUNTIME_DIR"/wayland-? 2>/dev/null && break; sleep 0.2; done
+          export WAYLAND_DISPLAY=$(basename "$(ls "$XDG_RUNTIME_DIR"/wayland-? | head -1)")
+          timeout 180 python tests/mascot/cries_live.py || { tail -20 sway.log; exit 1; }
+        shell: bash
 
   film:
     if: github.repository == 'Snehit70/Auren'

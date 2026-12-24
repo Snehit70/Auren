@@ -1,0 +1,127 @@
+"""Run the real mascot on a headless desktop and write down what Neri says (CI only: .github/workflows/mascot.yml).
+
+A stand-in pw-play notes each clip instead of playing it. Needs Quickshell and a running Wayland compositor.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+tmp = Path(tempfile.mkdtemp())
+env = dict(os.environ, AUREN_RUNTIME_DIR=str(tmp / "runtime"), QT_QUICK_BACKEND="software", PATH=f"{tmp}/bin:{os.environ['PATH']}")
+for key, folder in (("XDG_CONFIG_HOME", "config"), ("XDG_STATE_HOME", "state"), ("XDG_DATA_HOME", "data")):
+    env[key] = str(tmp / folder)
+    (tmp / folder / "auren").mkdir(parents=True)
+(tmp / "runtime").mkdir()
+(tmp / "bin").mkdir()
+said = tmp / "said"
+said.touch()
+player = tmp / "bin/pw-play"
+player.write_text(f'#!/bin/bash\nfor f; do :; done\n[ -f "$f" ] || echo "MISSING $f" >> {said}\necho "$*" >> {said}\nexec sleep 5\n')
+player.chmod(0o755)
+prefs = tmp / "config/auren/mascot.json"
+daemon = subprocess.Popen(["bash", "-c", "exec -a auren sleep 600"])
+
+
+def put(path, data):
+    new = path.with_name("new")
+    new.write_text(json.dumps(data))
+    new.replace(path)
+
+
+def state(name, **more):
+    put(tmp / "runtime/state.json", {"state": name, "detail": "", "pid": daemon.pid, **more})
+
+
+def lines():
+    return said.read_text().splitlines()
+
+
+def expect(what, *patterns, within=4.0):
+    """The next things she says match these, in order, and nothing else was said."""
+    global seen
+    end = time.time() + within
+    while len(lines()) < seen + len(patterns) and time.time() < end:
+        time.sleep(0.05)
+    if not patterns:
+        time.sleep(within)
+    new = lines()[seen:]
+    seen += len(new)
+    good = len(new) == len(patterns) and all(re.search(p + r"\.flac$", got) for p, got in zip(patterns, new))
+    print("ok  " if good else "FAIL", what, [n.split("/voices/")[-1] for n in new], flush=True)
+    failures.extend([] if good else [what])
+
+
+def players():
+    return subprocess.run(["pgrep", "-fc", "^sleep 5$"], capture_output=True, text=True).stdout.strip()
+
+
+seen, failures = 0, []
+put(prefs, {"mascot": "neri", "neriVoice": "bubble"})
+state("idle")
+log = (tmp / "log").open("w")
+shell = subprocess.Popen(["qs", "-p", str(REPO / "mascot")], env=env, stdout=log, stderr=log)
+
+
+def ipc(*args):
+    out = subprocess.run(["qs", "-p", str(REPO / "mascot"), "ipc", "call", "--", "mascot", *args], env=env, capture_output=True, text=True)
+    return out.stdout.strip()
+
+
+try:
+    end = time.time() + 20
+    while '"mood":"idle"' not in ipc("state") and time.time() < end:
+        time.sleep(0.3)
+    print(ipc("state"))
+    expect("starting up says nothing", within=2)
+    ipc("poke")
+    expect("a poke", "bubble/pet")
+    put(prefs, {"mascot": "neri", "neriVoice": "pip", "neriVolume": 0.5})
+    expect("another voice says hello", "pip/hello")
+    print("volume", re.search(r"--volume=(\S+)", lines()[-1]).group(1))
+    state("listening")
+    time.sleep(0.6)
+    if players() != "0":
+        failures.append("still playing into the microphone")
+    ipc("poke")
+    expect("nothing while listening", within=1)
+    state("thinking")
+    state("working", detail="Opening WhatsApp")
+    expect("a mutter while working", r"pip/work-\d", within=6)
+    state("idle", detail="Done")
+    expect("done", "pip/done")
+    state("idle", awaiting=True, question="Send it?", until=time.time() + 60)
+    time.sleep(0.3)
+    state("thinking")
+    state("idle", awaiting=True, question="Send it?", until=time.time() + 60)
+    expect("a question", "pip/question")
+    state("error", detail="No internet")
+    expect("sorry", "pip/oops")
+    state("idle")
+    time.sleep(0.5)
+    print("dance:", ipc("dance"))
+    expect("a dance", "pip/giggle")
+    ipc("reset")
+    time.sleep(1.5)
+    put(prefs, {"mascot": "neri", "neriVoice": "off"})
+    time.sleep(0.5)
+    ipc("poke")
+    expect("off is off", within=1)
+    put(prefs, {"mascot": "veyra", "neriVoice": "mochi"})
+    time.sleep(0.8)
+    ipc("poke")
+    expect("only Neri has a voice", within=1)
+finally:
+    shell.terminate()
+    daemon.terminate()
+    log.close()
+text = (tmp / "log").read_text()
+print(text[-6000:])
+bad = [line for line in text.splitlines() if re.search(r"ERROR|TypeError|ReferenceError|is not a type|Unable to assign|binding loop", line)]
+if failures or bad:
+    sys.exit(f"failed: {failures} {bad}")
