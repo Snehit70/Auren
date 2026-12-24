@@ -27,7 +27,7 @@ object Sharing {
     private var action = ""
     private var why = ""                                // busy, offline, size, read, long, unpaired, unknown, other
     private var text = ""                               // the PC's own reason
-    private var percent = 0
+    @Volatile private var percent = 0                   // compared on the network's thread
     private var request = ""                            // the line an "ask" started
     private val ids = HashMap<String, String>()         // one id for one thing to do, however often it is tried
     private var job: Job? = null

@@ -330,7 +330,7 @@ export function UpdateRow() {
     case 'checking': return <Row title="Updates" more="Checking" busy />;
     case 'available': return (
       <View>
-        <Row title={`${u.release?.version} is ready${u.here ? ' to install' : ' to download'}${u.here || !u.release ? '' : `, ${Math.round(u.release.size)} MB`}`} right={<Do onPress={get}>{u.here ? 'Install' : 'Download'}</Do>} />
+        <Row title={`${u.release?.version} is ready to download${u.release ? `, ${Math.round(u.release.size)} MB` : ''}`} right={<Do onPress={get}>Download</Do>} />
         <Do size="second" color="text" icon="arrow-square-out" onPress={() => tell(Linking.openURL(u.release?.page || `${REPO}/releases`))}>What's new</Do>
       </View>
     );

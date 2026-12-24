@@ -16,8 +16,8 @@ const ART = { night: require('../assets/art/night.webp'), day: require('../asset
 export const FLOOR = { night: '#051B2A', day: '#617F99', off: '#111D29' };
 const FEET = { x: 277, y: 359, tall: 116 };
 
-/** `run` false holds everything still, for a desk that is behind a folder. */
-export const Desk = memo(function Desk({ width, dark, mood, tool = '', run = true }: { width: number; dark: boolean; mood: Mood; tool?: string; run?: boolean }) {
+/** `run` false holds everything still, for a desk that is behind a folder. `above` is for one with wall showing over the picture. */
+export const Desk = memo(function Desk({ width, dark, mood, tool = '', run = true, above = false }: { width: number; dark: boolean; mood: Mood; tool?: string; run?: boolean; above?: boolean }) {
   const k = width / PLATE.w;
   const reduced = useReducedMotion();
   const saver = useApp(s => s.system.saver && !s.still);
@@ -47,7 +47,7 @@ export const Desk = memo(function Desk({ width, dark, mood, tool = '', run = tru
   return (
     <View style={full} pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants">
       <Animated.View key={plate} entering={FadeIn.duration(500)} exiting={FadeOut.delay(300).duration(300)} style={StyleSheet.absoluteFill}>
-        <Plate src={ART[plate]} size={full} />
+        <Plate src={ART[plate]} size={full} above={above} />
         <Ground color={FLOOR[plate]} style={at(0, 540, PLATE.w, 80)} />
       </Animated.View>
       {mood === 'asking' && (
@@ -61,7 +61,7 @@ export const Desk = memo(function Desk({ width, dark, mood, tool = '', run = tru
       {s.letter && <Animated.View entering={FadeInUp.duration(360)} exiting={FadeOut} style={at(140.75, 415.25, 86.5, 52.5)}><Image source={require('../assets/art/envelope.webp')} style={ui.fill} resizeMode="stretch" /></Animated.View>}
       {s.print && <Animated.View entering={FadeInUp.duration(360).delay(90)} exiting={FadeOut} style={at(212, 399.25, 86.5, 61.75)}><Image source={require('../assets/art/print.webp')} style={ui.fill} resizeMode="stretch" /></Animated.View>}
       <Animated.View style={[StyleSheet.absoluteFill, unlit]}>
-        <Plate src={ART.off} size={full} />
+        <Plate src={ART.off} size={full} above={above} />
         <Ground color={FLOOR.off} style={at(0, 540, PLATE.w, 80)} />
       </Animated.View>
       <View style={at(134, 176, 218, 143)}><Screen mood={mood} tool={tool} calm={calm} width={218 * k} /></View>
@@ -75,9 +75,9 @@ export const Desk = memo(function Desk({ width, dark, mood, tool = '', run = tru
 });
 
 /** The picture, and its own reflection over it, so the wall goes on up behind the status bar when the scene stands lower. */
-const Plate = ({ src, size }: { src: number; size: { width: number; height: number } }) => (
+const Plate = ({ src, size, above }: { src: number; size: { width: number; height: number }; above: boolean }) => (
   <>
-    <Image source={src} fadeDuration={0} style={[size, { position: 'absolute', top: -size.height, transform: [{ scaleY: -1 }] }]} />
+    {above && <Image source={src} fadeDuration={0} style={[size, { position: 'absolute', top: -size.height, transform: [{ scaleY: -1 }] }]} />}
     <Image source={src} fadeDuration={0} style={size} />
   </>
 );

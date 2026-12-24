@@ -118,7 +118,7 @@ export function DeskShell() {
     <View style={[at.fill, { backgroundColor: c.bg }]}>
       {!s.under && <StatusBar style={dark || (unlit && !stripped) ? 'light' : 'dark'} />}
       <View style={[at.desk, { width: pane, height: wide ? H : Math.min(H, PLATE.h * k + drop + 40), backgroundColor: FLOOR[mood === 'off' ? 'off' : dark ? 'night' : 'day'] }]}>
-        <Animated.View style={[at.scene, scene]}><Desk width={pane} dark={dark} mood={mood} tool={step} run={!s.covered && (wide || !stripped)} /></Animated.View>
+        <Animated.View style={[at.scene, scene]}><Desk width={pane} dark={dark} mood={mood} tool={step} run={!s.covered && (wide || !stripped)} above={drop > 0} /></Animated.View>
         {!stripped && <Header />}
         {!wide && (
           <Animated.View pointerEvents={stripped ? 'auto' : 'none'} importantForAccessibility={stripped ? 'auto' : 'no-hide-descendants'} style={[at.strip, { backgroundColor: c.bg, paddingTop: inset.top, height: strip + 60 }, bar]}>

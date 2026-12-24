@@ -10,7 +10,7 @@ import type { IconName } from './icons';
 import { Level } from './Level';
 import { Mascot } from './Mascot';
 import { Reply } from './Reply';
-import { current, say, useApp, useMood, useName, useNow, usePick } from './store';
+import { current, talkNow, useApp, useMood, useNow, usePick } from './store';
 import { T, useColors, useRoom } from './theme';
 import { Knot } from './Turn';
 import { Do, IconButton, Press } from './ui';
@@ -109,7 +109,6 @@ function Sound({ name }: { name: string }) {
 /** Mute, one big button, End. They never move; only what the big one does changes, and then it waits before it listens. */
 export function Controls({ small }: { small?: boolean }) {
   const c = useColors();
-  const name = useName();
   const s = usePick(a => ({ muted: a.hands.muted, phase: a.hands.phase, own: a.own, live: a.talk?.state === 'live', stopping: !!a.stopping }));
   const role = s.phase === 'speaking' ? 'now' : s.own ? 'stop' : s.live ? 'send' : 'none';
   const g = useGuard(role);
@@ -117,7 +116,7 @@ export function Controls({ small }: { small?: boolean }) {
     now: { icon: 'microphone', label: 'Talk now' }, stop: { icon: 'stop', label: s.stopping ? 'Stopping' : 'Stop' }, send: { icon: 'paper-plane-right', label: 'Send now' }, none: { icon: 'microphone', label: s.muted ? 'Muted' : 'Your turn' },
   };
   const press = g.press(() => {
-    if (role === 'now') tell(engine().talkNow().then(r => { if (r !== 'ok') say(name ? "Couldn't start listening." : ''); }));
+    if (role === 'now') tell(talkNow());
     else if (role === 'stop') tell(engine().stop(s.own));
     else if (role === 'send') tell(engine().sendTalk(false));
   });

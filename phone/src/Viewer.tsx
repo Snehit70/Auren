@@ -30,7 +30,8 @@ function Sheet({ list }: { list: Item[] }) {
   const pc = useApp(s => s.paired?.name || 'your PC');
   const [n, setN] = useState(0);
   const y = useSharedValue(0);
-  const pan = Gesture.Pan().activeOffsetY([-10000, 14]).failOffsetX([-14, 14])
+  // Words scroll, so only pictures and files are pulled down to close.
+  const pan = Gesture.Pan().enabled(list[0]?.kind !== 'text').activeOffsetY([-10000, 14]).failOffsetX([-14, 14])
     .onUpdate(e => { y.value = Math.max(0, e.translationY); })
     .onEnd(e => { if (e.translationY > 110 || e.velocityY > 1000) runOnJS(close)(); else y.value = withTiming(0, { duration: 160 }); });
   const move = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));

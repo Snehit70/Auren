@@ -133,7 +133,7 @@ object Mirror {
             is UpdateStatus.Installing -> obj("status" to "installing", "release" to release(st.release))
             is UpdateStatus.Failed -> obj("status" to "failed", "why" to st.why, "release" to (st.release?.let(::release) ?: JSONObject.NULL))
         }
-        return o.put("version", Updates.version).put("here", Updates.here).put("page", Updates.PAGE)
+        return o.put("version", Updates.version).put("page", Updates.PAGE)
     }
 
     private fun release(r: Release) = obj("version" to r.version, "size" to mb(r.size), "page" to r.page)

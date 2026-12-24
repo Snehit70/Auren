@@ -129,7 +129,7 @@ function pose(url: string) {
   const all: Partial<Snapshot> = {
     paired, link: link(), pc: pc(), inbox: { items, seen: 3, resetAt: 0 },
     system: { mic: true, camera: true, notify: true, asksNotify: true, battery: false, saver: false, install: false, tile: false, addsTile: true, cut: false, tailscale: false, netbird: false, id: 'app.auren.phone', model: 'Pixel 9', android: '16' },
-    update: { status: 'current', release: null, done: 0, why: '', version: '0.2.0', here: false, page: '' }, voice: { status: 'ready', silent: '', unplugged: false }, ...scene.on,
+    update: { status: 'current', release: null, done: 0, why: '', version: '0.2.0', page: '' }, voice: { status: 'ready', silent: '', unplugged: false }, ...scene.on,
   };
   const heard: Record<string, ((e: { json: string }) => void)[]> = {};
   const own: Record<string, unknown> = {

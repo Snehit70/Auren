@@ -99,8 +99,6 @@ sealed interface UpdateStatus {
  * APK and its checksum to every release.
  */
 object Updates {
-    /** The app that releases carry. A build under another ID (a test build) can't be replaced by one. */
-    private const val RELEASED = "app.auren.phone"
     const val PAGE = "https://github.com/kvm404/Auren/releases"
     private lateinit var app: Application
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -119,7 +117,6 @@ object Updates {
 
     private val self: PackageInfo get() = app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
     val version: String by lazy { self.versionName.orEmpty() }
-    val here get() = app.packageName == RELEASED
     private var waiting: Release? = null     // wanted, once Android lets the app install it
 
     fun init(application: Application) {

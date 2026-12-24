@@ -36,7 +36,7 @@ export function Welcome() {
     <Painted with={c}>
       <View style={[at.fill, { backgroundColor: '#051B2A' }, wide && at.row]}>
         <View style={{ width: w, height: wide ? height : undefined, flex: wide ? undefined : 1, overflow: 'hidden', justifyContent: 'flex-end' }}>
-          <View style={[at.scene, { marginTop: inset.top }]}><Desk width={w} dark mood="idle" /></View>
+          <View style={[at.scene, { marginTop: inset.top }]}><Desk width={w} dark mood="idle" above /></View>
         </View>
         {words}
       </View>

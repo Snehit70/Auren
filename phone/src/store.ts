@@ -45,7 +45,7 @@ const blank: Snapshot = {
   system: { mic: false, camera: false, notify: false, asksNotify: true, battery: false, saver: false, install: false, tile: false, addsTile: false,
     cut: false, tailscale: false, netbird: false, id: '', model: '', android: '' },
   inbox: { items: [], seen: 0, resetAt: 0 }, files: {}, pairing: null,
-  update: { status: 'unknown', release: null, done: 0, why: '', version: '', here: false, page: '' },
+  update: { status: 'unknown', release: null, done: 0, why: '', version: '', page: '' },
   share: null, go: null,
 };
 /** The engine leaves out what is empty, so every value is laid over its blank one. `files` and the like are whole. */
@@ -89,7 +89,13 @@ function change(o: Partial<Snapshot>) {
     if (now && now !== old) {
       // What was being typed before a question can't be mistaken for its answer: it waits, and comes back after.
       Keyboard.dismiss();
-      if (was.draft) Object.assign(next, { aside: was.aside ? join(was.aside, was.draft) : was.draft, draft: '' });
+      if (was.draft) {
+        const aside = join(was.aside, was.draft);
+        Object.assign(next, { aside, draft: '' });
+        clearTimeout(saving);
+        keep('aside', aside);
+        keep('draft', '');
+      }
       if (!o.ask?.aside) Object.assign(next, { sheet: null });
     }
     if (!now && old && was.aside && !was.draft) setTimeout(unpark, 0);
@@ -144,18 +150,21 @@ export function start() {
     on<{ key: 'enter' | 'esc' }>('key', o => { if (o.key === 'enter') tell(send()); else back(); }),
     on<{ text: string }>('draft', o => {
       const s = get();
-      if (s.ask) set({ aside: join(s.aside, o.text) });
-      else write(join(s.draft, o.text));
+      if (!s.ask) return write(join(s.draft, o.text));
+      const aside = join(s.aside, o.text);
+      set({ aside });
+      keep('aside', aside);
     }),
   ];
   const kept = JSON.parse(e.notes()) as Record<string, string>;
   set({
     ...blank, ...over(JSON.parse(e.snapshot())), lines: {}, ids: [], older: true, sheet: null, toast: null,
     look: kept.look === 'simple' ? 'simple' : 'companion', appearance: (kept.appearance as Appearance) || 'system', still: kept.still === 'yes',
-    chosen: kept.chosen === 'yes', mascot: kept.mascot || 'neri', draft: kept.draft ?? '', told: kept.told === 'yes',
+    chosen: kept.chosen === 'yes', mascot: kept.mascot || 'neri', draft: kept.draft ?? '', aside: kept.aside ?? '', told: kept.told === 'yes',
     page: (kept.page as Page) || 'now', raised: kept.raised === 'yes',
   });
   spared = kept.spared === 'yes';
+  unpark();
   tell(loadOlder());
   const app = AppState.addEventListener('change', now => { if (now === 'active') tell(engine().look()); });
   const goal = get().go;
@@ -187,6 +196,7 @@ function unpark() {
   const s = get();
   if (s.ask || s.draft || !s.aside) return;
   set({ aside: '' });
+  keep('aside', '');
   write(s.aside);
 }
 export const setLook = (look: Look) => { set({ look }); keep('look', look); };
@@ -347,6 +357,7 @@ async function begun(said: Promise<string>): Promise<boolean> {
   return false;
 }
 export const talk = (mode: 'hold' | 'locked') => begun(engine().talk(mode));
+export const talkNow = () => begun(engine().talkNow());
 export async function handsFree() {
   Keyboard.dismiss();
   set({ voiceFolded: false });

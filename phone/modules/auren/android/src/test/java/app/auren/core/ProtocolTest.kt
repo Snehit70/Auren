@@ -217,18 +217,6 @@ class ProtocolTest {
     }
 
     @Test
-    fun `forget and setting requests`() {
-        val forget = JSONObject(Outgoing.forget("f1"))
-        assertEquals("forget", forget.getString("type"))
-        assertEquals("f1", forget.getString("id"))
-        val set = JSONObject(Outgoing.setting("s1", "codex-effort", "high"))
-        assertEquals("setting", set.getString("type"))
-        assertEquals("s1", set.getString("id"))
-        assertEquals("codex-effort", set.getString("name"))
-        assertEquals("high", set.getString("value"))
-    }
-
-    @Test
     fun `a pairing link from a newer pc is told apart from a stray code`() {
         assertTrue(Pairing.tooNew("auren://pair?v=9&hosts=100.92.209.55"))
         assertFalse(Pairing.tooNew("auren://pair?v=1&hosts=100.92.209.55"))

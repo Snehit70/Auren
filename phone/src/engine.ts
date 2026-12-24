@@ -50,7 +50,7 @@ export type Pairing = {
 };
 export type Update = {
   status: 'unknown' | 'checking' | 'current' | 'available' | 'downloading' | 'installing' | 'failed';
-  release: { version: string; size: number; page: string } | null; done: number; why: string; version: string; here: boolean; page: string;
+  release: { version: string; size: number; page: string } | null; done: number; why: string; version: string; page: string;
 };
 export type ShareState = {
   kind: 'text' | 'link' | 'image' | ''; text: string; image: string; step: 'ready' | 'sending' | 'unsure' | 'sent' | 'failed';
