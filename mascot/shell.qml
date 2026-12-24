@@ -207,7 +207,7 @@ ShellRoot {
          function poke() {} function dance() { return false } function stopDance() {} function dancePlace() { return { away: 0, x: 0, y: 0 } } }
   Component { id: veyraComponent; Veyra {} }
   Component { id: aurenComponent; Auren {} }
-  Component { id: neriComponent; Neri {} }
+  Component { id: neriComponent; Neri { voiceBox: cries } }
   function bindMascot(m) {
     m.u = Qt.binding(() => root.u)
     m.mood = Qt.binding(() => root.mood === "off" ? "idle" : root.mood)
@@ -304,6 +304,8 @@ ShellRoot {
   function poke() { mascot.poke(); cries.pet() }
   Cries {
     id: cries
+    voice: root.neriVoice
+    onBounce: { if (mascot.happy) mascot.jump(); else mascot.cheer() }
     on: root.kind === "neri" && root.neriVoice !== "" && prefs.neriVolume > 0 && win.visible && root.mood !== "off"
     mood: root.mood === "off" ? "idle" : root.mood
     awaiting: root.awaiting
@@ -317,14 +319,34 @@ ShellRoot {
     onCry: (clip) => root.sing(clip)
     onHush: root.hush()
   }
-  property int singer: 0
-  readonly property list<Process> singers: [Process {}, Process {}, Process {}]
-  function hush() { for (var i = 0; i < singers.length; i++) singers[i].running = false }
-  function sing(clip) {              // one cry at a time; the next player starts while the last one is still closing
+  component Singer: Process {
+    id: player
+    property string clip: ""
+    stderr: SplitParser {
+      onRead: (line) => {
+        if (player === root.singer && player.clip && line.endsWith(" -> streaming")) {
+          cries.begin(player.clip)
+          player.clip = ""
+        }
+      }
+    }
+    onExited: if (player === root.singer) { root.singer = null; cries.finish() }
+  }
+  Singer { id: first }
+  Singer { id: second }
+  property var singer: null
+  function hush() {
+    var p = singer
+    singer = null
+    if (p) p.running = false
+  }
+  function sing(clip) {
+    var p = singer === first ? second : first
     hush()
-    singer = (singer + 1) % singers.length
-    var p = singers[singer]
-    p.command = ["pw-play", "--media-role=Notification", "--latency=40ms", "--volume=" + (prefs.neriVolume * prefs.neriVolume).toFixed(3),
+    singer = p
+    p.clip = clip
+    p.command = ["pw-play", "--verbose", "--media-role=Notification", "--latency=12ms",
+                 "--volume=" + (prefs.neriVolume * prefs.neriVolume * cries.gain).toFixed(3),
                  Quickshell.shellDir + "/mascots/neri/voices/" + neriVoice + "/" + clip + ".flac"]
     p.running = true
   }
@@ -381,7 +403,6 @@ ShellRoot {
         onEntered: root.hovered = true
         onExited: root.hovered = false
         onMoved: (x, y) => {
-          cries.travel += Math.abs(x - root.posX) + Math.abs(y - root.posY)
           root.posX = x
           root.posY = y
         }

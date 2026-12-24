@@ -1,4 +1,5 @@
 """Neri's own little sounds: every voice has every clip, and the panel offers the voices the mascot knows."""
+import json
 import re
 import struct
 from pathlib import Path
@@ -34,3 +35,17 @@ def test_every_voice_has_every_clip(voice):
         bits = struct.unpack(">Q", head[18:26])[0]
         rate, samples = bits >> 44, bits & ((1 << 36) - 1)
         assert rate == 48000 and 0.15 < samples / rate < 1.6, clip.name
+
+
+@pytest.mark.parametrize("voice", KNOWN)
+def test_cry_contours_match_the_recordings(voice):
+    data = (VOICES / "Contours.js").read_text()
+    tracks = json.loads(data[data.index("{"):])
+    for clip in (VOICES / voice).glob("*.flac"):
+        track = tracks[f"{voice}/{clip.stem}"]
+        samples = track["samples"]
+        frames = int.from_bytes(clip.read_bytes()[18:26], "big") & ((1 << 36) - 1)
+        assert len(samples) % 2 == 0 and abs(len(samples) * 0.01 - frames / 48000) <= 0.021
+        assert all(0 <= v <= 100 for v in samples)
+        assert max(samples[::2]) == 100 and len(set(samples[1::2])) > 1
+        assert samples[2 * (track["accent"] // 20)] >= 50

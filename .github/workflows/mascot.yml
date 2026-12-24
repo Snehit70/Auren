@@ -48,7 +48,7 @@ jobs:
     container: archlinux:latest
     timeout-minutes: 15
     steps:
-      - run: pacman -Syu --noconfirm --needed git quickshell qt6-wayland sway mesa python procps-ng ttf-dejavu
+      - run: pacman -Syu --noconfirm --needed git quickshell qt6-wayland sway mesa python procps-ng ttf-dejavu pipewire-audio wireplumber dbus
       - run: setcap -r /usr/bin/sway            # a container may not run a program that asks for extra rights
       - uses: actions/checkout@v4
       - run: /usr/lib/qt6/bin/qmlformat omarchy-plugin/Panel.qml > /dev/null      # it needs Omarchy's shell to run: only read it here
@@ -61,6 +61,21 @@ jobs:
           export WAYLAND_DISPLAY=$(basename "$(ls "$XDG_RUNTIME_DIR"/wayland-? | head -1)")
           timeout 180 python tests/mascot/cries_live.py || { tail -20 sway.log; exit 1; }
         shell: bash
+
+      - name: Measure real playback on a private PipeWire sink
+        shell: bash
+        run: |
+          export XDG_RUNTIME_DIR=$(mktemp -d)
+          timeout 45 dbus-run-session -- bash -euc '
+            test ! -e "$XDG_RUNTIME_DIR/pipewire-0"
+            pipewire >pw.log 2>&1 &
+            for i in {1..50}; do test -e "$XDG_RUNTIME_DIR/pipewire-0" && break; sleep 0.1; done
+            wireplumber >wp.log 2>&1 &
+            pw-cli create-node adapter "{ factory.name=support.null-audio-sink node.name=neri media.class=Audio/Sink object.linger=true audio.position=[ FL FR ] }"
+            sleep 2
+            wpctl status
+            python tests/mascot/cry_latency.py
+          ' || { cat pw.log wp.log; exit 1; }
 
   panel:                                   # the bar panel in Omarchy's own shell: the voice switch works
     if: github.repository == 'Snehit70/Auren'
@@ -86,6 +101,34 @@ jobs:
         with:
           name: panel
           path: panel
+
+  voices:
+    if: github.repository == 'Snehit70/Auren'
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    timeout-minutes: 15
+    steps:
+      - run: pacman -Syu --noconfirm --needed git qt6-declarative mesa xorg-server-xvfb xorg-xauth ffmpeg python ttf-dejavu
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: |
+          set -eo pipefail
+          for voice in mochi bubble pip; do
+            mkdir -p "voices/$voice"
+            timeout 240 xvfb-run -a -s "-screen 0 1280x720x24" /usr/lib/qt6/bin/qml tests/mascot/film/cries.qml -- "$PWD/voices/$voice" "$voice" 2>&1 | tee "voices/$voice.txt" | grep -v 'pose '
+            python tests/mascot/film/mux.py "voices/$voice"
+          done
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          QSG_RHI_BACKEND: opengl
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: voices
+          path: |
+            voices/*.txt
+            voices/*.mp4
+          retention-days: 7
 
   film:
     if: github.repository == 'Snehit70/Auren'

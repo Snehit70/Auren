@@ -22,7 +22,7 @@ for key, folder in (("XDG_CONFIG_HOME", "config"), ("XDG_STATE_HOME", "state"), 
 said = tmp / "said"
 said.touch()
 player = tmp / "bin/pw-play"
-player.write_text(f'#!/bin/bash\nfor f; do :; done\n[ -f "$f" ] || echo "MISSING $f" >> {said}\necho "$*" >> {said}\nexec sleep 5\n')
+player.write_text(f'#!/bin/bash\nfor f; do :; done\n[ -f "$f" ] || echo "MISSING $f" >> {said}\necho "$*" >> {said}\necho "stream state changed paused -> streaming" >&2\nexec sleep 5\n')
 player.chmod(0o755)
 prefs = tmp / "config/auren/mascot.json"
 daemon = subprocess.Popen(["bash", "-c", "exec -a auren sleep 600"])
@@ -82,6 +82,7 @@ try:
     expect("starting up says nothing", within=2)
     ipc("poke")
     expect("a poke", "bubble/pet")
+    time.sleep(0.15)
     put(prefs, {"mascot": "neri", "neriVoice": "pip", "neriVolume": 0.5})
     expect("another voice says hello", "pip/hello")
     print("volume", re.search(r"--volume=(\S+)", lines()[-1]).group(1))
@@ -94,6 +95,7 @@ try:
     state("thinking")
     state("working", detail="Opening WhatsApp")
     expect("a mutter while working", r"pip/work-\d", within=6)
+    time.sleep(1)
     state("idle", detail="Done")
     expect("done", "pip/done")
     state("idle", awaiting=True, question="Send it?", until=time.time() + 60)

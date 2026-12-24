@@ -6,7 +6,7 @@ import "../../mascot/mascots/common"
 Item {
   width: 200; height: 200
 
-  Component { id: maker; Cries { on: true } }
+  Component { id: maker; Cries { on: true; property real now: 0; function clock() { return now } } }
 
   TestCase {
     name: "MascotCries"
@@ -19,7 +19,12 @@ Item {
       c.cry.connect((clip) => heard.push(clip))
       return c
     }
-    function pass(c, seconds) { for (var i = 0; i < seconds * 10; i++) c.tick(0.1) }
+    function pass(c, seconds, dx = 0) {
+      for (var i = 0; i < Math.round(seconds * 100); i++) { c.now += 0.01; c.tick(0.01, dx, 0) }
+    }
+    function typeFor(c, seconds) {
+      for (var i = 0; i < seconds; i++) { c.work(0.2, 1); pass(c, 1) }
+    }
     function kinds() { return heard.map((clip) => clip.replace(/-\d$/, "")) }
 
     function test_silent_while_the_microphone_is_open_or_auren_talks() {
@@ -27,8 +32,8 @@ Item {
         var c = make(props)
         c.pet()
         c.dragging = true
-        c.travel += 1000
-        pass(c, 5)
+        pass(c, 2, 80)
+        pass(c, 2, -80)
         c.dragging = false
         compare(heard, [])
       }
@@ -37,9 +42,58 @@ Item {
       var c = make(), cuts = [0]
       c.hush.connect(() => cuts[0]++)
       c.pet()
+      pass(c, 0.4)
+      c.begin("pet")
+      pass(c, 0.05)
+      verify(c.loud > 0.9)
       compare(heard, ["pet"])
       c.mood = "listening"
       compare(cuts[0], 1)
+      compare(c.loud, 0)
+      verify(!c.busy)
+    }
+    function test_anticipation_can_be_interrupted() {
+      for (var prop of ["talking", "on"]) {
+        var c = make()
+        c.pet()
+        pass(c, 0.15)
+        compare(heard, [])
+        c[prop] = prop === "talking"
+        pass(c, 0.8)
+        compare(heard, [])
+        verify(!c.busy)
+      }
+    }
+    function test_player_sets_the_clock_and_the_gaps_close_her_mouth() {
+      var c = make()
+      c.say("question")
+      pass(c, 0.23)
+      compare(c.loud, 0)
+      c.begin("question")
+      pass(c, 0.03)
+      compare(Math.round(c.loud * 100), 100)
+      pass(c, 0.14)
+      compare(c.loud, 0)
+      pass(c, 0.19)
+      verify(c.loud > 0.8)
+      c.voice = "mochi"
+      verify(!c.busy)
+      c.pet()
+      pass(c, 0.26)
+      compare(heard, ["question"])
+      pass(c, 0.02)
+      compare(heard, ["question", "pet"])
+    }
+    function test_work_needs_a_move() {
+      var c = make()
+      c.mood = "working"
+      pass(c, 15)
+      compare(heard, [])
+      c.work(0.2, 1)
+      pass(c, 0.14)
+      compare(heard, [])
+      pass(c, 0.02)
+      compare(heard, ["work-1"])
     }
     function test_she_mutters_now_and_then_while_working() {
       var c = make()
@@ -47,14 +101,14 @@ Item {
       c.mood = "working"
       pass(c, 3)
       compare(heard, [])
-      pass(c, 57)
+      typeFor(c, 57)
       verify(heard.length >= 3 && heard.length <= 6, heard.length + " in a minute")
       for (var i = 0; i < heard.length; i++) {
         verify(/^work-[123]$/.test(heard[i]), heard[i])
         verify(i === 0 || heard[i] !== heard[i - 1])
       }
       var before = heard.length
-      pass(c, 240)
+      typeFor(c, 240)
       verify(heard.length - before <= 10, "later " + (heard.length - before) + " in four minutes")
     }
     function test_done_only_after_real_work_that_was_not_stopped() {
@@ -69,6 +123,7 @@ Item {
       c.mood = "speaking"
       c.mood = "idle"
       wait(20)
+      pass(c, 0.4)
       compare(heard, ["done"])
       c.mood = "thinking"
       c.mood = "working"
@@ -76,12 +131,14 @@ Item {
       c.mood = "idle"
       c.stopped = true
       wait(20)
+      pass(c, 0.4)
       compare(heard, ["done"])
     }
     function test_a_question_an_error_and_waking_up() {
       var c = make({ mood: "starting" })
       c.mood = "idle"
       wait(20)
+      pass(c, 0.4)
       c.mood = "thinking"
       c.mood = "idle"
       c.awaiting = true
@@ -99,7 +156,7 @@ Item {
       var c = make({ elsewhere: true })
       c.mood = "thinking"
       c.mood = "working"
-      pass(c, 30)
+      typeFor(c, 30)
       c.mood = "error"
       c.mood = "idle"
       wait(20)
@@ -110,7 +167,14 @@ Item {
       c.dragging = true
       pass(c, 5)                         // held still
       compare(heard, ["lift"])
-      for (var i = 0; i < 80; i++) { c.travel += 60; c.tick(0.1) }
+      pass(c, 2, 30)
+      compare(heard, ["lift"])
+      pass(c, 0.1, -20)
+      compare(heard, ["lift", "carry-1"])
+      var soft = c.gain
+      for (var i = 0; i < 8; i++) pass(c, 1, i % 2 ? -80 : 80)
+      compare(heard[2], "carry-2")
+      verify(c.gain > soft)
       c.dragging = false
       compare(heard[heard.length - 1], "drop")
       var rides = kinds().filter((k) => k === "carry").length
@@ -118,7 +182,7 @@ Item {
     }
     function test_tickling_and_yawning() {
       var c = make()
-      c.pet(); c.pet(); c.pet()
+      for (var i = 0; i < 3; i++) { c.pet(); pass(c, 0.5) }
       compare(heard, ["pet", "pet", "giggle"])
       c.asleep = true
       c.asleep = false

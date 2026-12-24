@@ -60,11 +60,11 @@ Item {
   Behavior on wTall { NumberAnimation { duration: 220; easing.type: Easing.OutBack } }
   Behavior on wListen { NumberAnimation { duration: 250 } }
   Behavior on wSway { NumberAnimation { duration: 350 } }
-  Behavior on wWork { NumberAnimation { duration: 250 } }
+  Behavior on wWork { enabled: !c.manualClock; NumberAnimation { duration: 250 } }
   Behavior on wSpeak { NumberAnimation { duration: 250 } }
-  Behavior on wAsk { NumberAnimation { duration: 400; easing.type: Easing.OutBack } }
-  Behavior on wSleep { NumberAnimation { duration: 900 } }
-  Behavior on wError { NumberAnimation { duration: 500; easing.type: Easing.InOutQuad } }
+  Behavior on wAsk { enabled: !c.manualClock; NumberAnimation { duration: 400; easing.type: Easing.OutBack } }
+  Behavior on wSleep { enabled: !c.manualClock; NumberAnimation { duration: 900 } }
+  Behavior on wError { enabled: !c.manualClock; NumberAnimation { duration: 500; easing.type: Easing.InOutQuad } }
 
   // Smoothed loudness: quick to rise, slower to fall, like a VU meter.
   property real lv: 0
@@ -74,6 +74,7 @@ Item {
   // Smooth (every frame) while auren is doing something, and always when sleepAnimation is on (the
   // mascot keeps breathing while faded and asleep). With it off: stepped at 10 fps for idle breathing,
   // stopped once faded or asleep, so a quiet mascot costs almost nothing.
+  property bool manualClock: false   // frame-by-frame filming
   property real t: 0
   readonly property bool lively: !off && (mood !== "idle" || pokeAnim.running || extraLively || dancing || dw > 0
                                  || wTall > 0.01 || wSway > 0.01 || wWork > 0.01 || wSpeak > 0.01 || wError > 0.01
@@ -83,9 +84,9 @@ Item {
     t += dt
     lv = Math.max(level, lv - dt * 2.2)
   }
-  FrameAnimation { running: c.lively || (c.sleepAnimation && !c.off); onTriggered: c.tick(frameTime) }
+  FrameAnimation { running: !c.manualClock && (c.lively || (c.sleepAnimation && !c.off)); onTriggered: c.tick(frameTime) }
   Timer {
-    running: !c.lively && !c.sleepAnimation && !c.off && (!c.drowsy || c.awaiting) && !c.asleep
+    running: !c.manualClock && !c.lively && !c.sleepAnimation && !c.off && (!c.drowsy || c.awaiting) && !c.asleep
     interval: 100
     repeat: true
     onTriggered: c.tick(0.1)
@@ -216,7 +217,7 @@ Item {
     NumberAnimation { target: c; property: "blink"; to: 0; duration: 90 }
   }
   Timer {
-    running: !c.off
+    running: !c.manualClock && !c.off
     interval: 3200
     repeat: true
     onTriggered: {
@@ -232,7 +233,7 @@ Item {
   property real glanceX: 0
   property real glanceY: 0
   Timer {
-    running: !c.off && !c.asleep && c.mood === "idle"
+    running: !c.manualClock && !c.off && !c.asleep && c.mood === "idle"
     interval: 4000
     repeat: true
     onTriggered: {
@@ -262,8 +263,8 @@ Item {
                                     : mood === "listening" ? -0.35 : mood === "error" ? 0.5 : glanceY
   property real lookX: lookXTarget
   property real lookY: lookYTarget
-  Behavior on lookX { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
-  Behavior on lookY { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+  Behavior on lookX { enabled: !c.manualClock; NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+  Behavior on lookY { enabled: !c.manualClock; NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
 
   // normal, wide, focused, sleepy, closed, happy (^), sad (an error)
   readonly property string eyeShape: off ? "closed"
