@@ -9,6 +9,7 @@ import type { IconName } from './icons';
 import { act, busyElsewhere, current, fill, handsFree, openSheet, push, setTold, useApp, useMood, useName, useNow, usePick } from './store';
 import { T, useColors, useRoom } from './theme';
 import type { TProps } from './theme';
+import { Mascot } from './Mascot';
 import { Node, Turn } from './Turn';
 import { Do, Hair, IconButton, Press } from './ui';
 import { HandsBar } from './Voice';
@@ -36,9 +37,11 @@ const TRY = ["What's on my screen?", 'Find the PDF I downloaded today', 'Pause t
 export function Examples({ short }: { short?: boolean }) {
   // Until what was said before has been read, the room is kept and nothing is claimed.
   const read = useApp(s => !s.older || s.ids.length > 0);
+  const simple = useApp(s => s.look === 'simple');
   return (
     <View style={!read && at.unread} pointerEvents={read ? 'auto' : 'none'} importantForAccessibility={read ? 'auto' : 'no-hide-descendants'}>
-      <T size={short ? 'row' : 'title'} weight="semi" color={short ? 'second' : 'text'} style={short ? undefined : at.gap}>Try one:</T>
+      {simple && <Ready />}
+      <T size={short || simple ? 'row' : 'title'} weight="semi" color={short || simple ? 'second' : 'text'} style={short ? undefined : at.gap}>Try one:</T>
       {TRY.map((t, i) => (
         <View key={t}>
           {i > 0 && <Hair />}
@@ -47,6 +50,17 @@ export function Examples({ short }: { short?: boolean }) {
           </Press>
         </View>
       ))}
+    </View>
+  );
+}
+
+/** The mascot and how things stand, on Simple's page while there is no request for it to stand by. */
+function Ready() {
+  const { mood, words } = useMood();
+  return (
+    <View style={at.ready}>
+      <Mascot mood={mood} height={64} />
+      <T size="title" weight="bold" style={at.fill}>{words}</T>
     </View>
   );
 }
@@ -172,7 +186,7 @@ export function Foot({ typing }: { typing: boolean }) {
 }
 
 const at = StyleSheet.create({
-  page: { paddingTop: 8, paddingBottom: 28 }, unread: { opacity: 0 }, fill: { flex: 1 }, gap: { marginBottom: 6 },
+  page: { paddingTop: 8, paddingBottom: 28 }, unread: { opacity: 0 }, fill: { flex: 1 }, gap: { marginBottom: 6 }, ready: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 18 },
   example: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12 }, tight: { minHeight: 48 },
   short: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginTop: 8 }, count: { marginLeft: 36, marginTop: 2 }, acts: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 24 },
   notice: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 10 }, sign: { paddingTop: 2 }, rows: { borderTopWidth: StyleSheet.hairlineWidth * 2 },
