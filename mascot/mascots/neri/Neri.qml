@@ -473,7 +473,7 @@ MascotBase {
     M.fan = jelly * (1.2 * sink - 0.9 * go + 0.6 * wind) + 1.8 * pop + 0.7 * wave * mid + 1.0 * daze + 0.8 * bow * fold
     M.sw = -0.9 * wave * at / 1.4 - 0.8 * daze * reel * r2
     M.head = 5 * wave * at / 1.4 + 7 * daze * reel * r2 - 4 * bow * last
-    M.lx = 0.7 * wave * at / 1.4 + 0.8 * daze * (1 - shake) * Math.cos(Math.PI * 2.2 * b)
+    M.lx = 0.5 * wave * at / 1.4 + 0.8 * daze * (1 - shake) * Math.cos(Math.PI * 2.2 * b)
     M.ly = 0.5 * dark - 0.5 * crouch + jelly * (0.3 * wind - 0.6 * sink) - 0.25 * wave + 0.75 * daze * (1 - shake) * Math.sin(Math.PI * 2.2 * b) + 0.8 * bow * fold - 0.2 * bow * last
     M.open = dark + jelly * (1 - go) + wave + daze + bow * (1 - fold)
     M.wink = ramp(38.5, 38.7, b) * (1 - ramp(39.4, 39.65, b))
@@ -507,9 +507,9 @@ MascotBase {
         lay(a, daze, [6.5 + 0.4 * bal, 11.0 - 2.2 * bal, 98 + 24 * bal, 60, 0])
       }
       if (bow > 0) {                                     // up and out, then one over her belly: around her face, not through it
-        q = blend(blend([4.9, 13.3, 40, 45, 0], [6.9, 3.6, 168, 82, 1], ramp(35.0, 35.6, b)), R ? [-1.5, 12.9, -72, 40, 1] : [7.3, 10.4, 108, 62, 1], fold)
+        q = blend(blend([4.9, 13.3, 40, 45, 0], [6.9, 3.6, 168, 82, 1], ramp(35.0, 35.6, b)), R ? [-0.6, 15.0, -58, 34, 1] : [7.3, 10.4, 108, 62, 1], fold)
         if (R) q[0] += 4.6 * Math.sin(Math.PI * fold)
-        lay(a, bow, blend(q, [6.9, 6.2 + 0.4 * bob, 142, 74, 1], last))
+        lay(a, bow, blend(q, [7.2, 3.2 + 0.4 * bob, 166, 84, 1], last))
       }
       for (var k = 0; k < 5; k++) M.hands[h][k] = a[k] / Math.max(0.001, a[5])
     }
@@ -517,7 +517,7 @@ MascotBase {
     if (dancing && n !== S.count) {
       S.count = n
       var stroke = strokes.indexOf(n) >= 0
-      if (n === 4) { burst(8, 7, 14, 13); S.nodV -= 5 }
+      if (n === 4) { burst(3, 6, 7, 10); burst(13, 6, 7, 10); S.nodV -= 5 }
       if (stroke) { burst(8, 15, 5, 5); S.nodV -= 3 }
       if (n === 4 || stroke) for (i = 0; i < 3; i++) S.tail[i][3] += 16
       if (n >= 14 && n <= 20 && n % 2 === 0) burst(S.hand[n % 4 ? 0 : 1][0], S.hand[n % 4 ? 0 : 1][1], 4, 4)
@@ -663,8 +663,8 @@ MascotBase {
     liftL = near(liftL, -0.25 * hear + 0.25 * tug, 8, dt)
     bellY = near(bellY, 0.75 * sorry + 0.95 * sl + 0.35 * dz - 0.5 * peekUp - 0.8 * tugs - 0.35 * hw - 0.25 * ask - 0.35 * D * M.bo + 1.0 * D * M.duck, 9, dt)
     ripple = 0.10 + 0.05 * calm + 0.16 * hear * L + 0.12 * talk * L - 0.05 * sl
-    light = near(light, off ? 0 : mix(0.18 + 0.12 * Math.max(0, -pinch) * amp + (hear + talk) * L * 0.6 + think * (0.25 + 0.25 * Math.sin(now * 3)) + 0.3 * eureka + 0.4 * hw - 0.12 * sl - 0.1 * sorry + typing * (0.15 + 0.25 * rush + 0.45 * peekUp) + D * (0.15 + M.lit), -1.0, D * M.dim), 14, dt)
-    handLight = near(handLight, off ? 0 : mix(0.2 + 0.55 * typing + 0.6 * talk * L + 0.8 * hw + 0.6 * eureka + 0.5 * ask + 0.3 * mouseW - 0.2 * sl + 0.75 * D, -0.8, D * M.dim), 10, dt)
+    light = near(light, off ? 0 : mix(0.18 + 0.12 * Math.max(0, -pinch) * amp + (hear + talk) * L * 0.6 + think * (0.25 + 0.25 * Math.sin(now * 3)) + 0.3 * eureka + 0.4 * hw - 0.12 * sl - 0.1 * sorry + typing * (0.15 + 0.25 * rush + 0.45 * peekUp) + D * (0.15 + M.lit), -0.2, D * M.dim), 14, dt)
+    handLight = near(handLight, off ? 0 : mix(0.2 + 0.55 * typing + 0.6 * talk * L + 0.8 * hw + 0.6 * eureka + 0.5 * ask + 0.3 * mouseW - 0.2 * sl + 0.75 * D, -0.5, D * M.dim), 10, dt)
     rim = D > 0.3 ? M.shine : eureka > 0.02 ? ((now % 6.4) - 4.6) * 1.1 : think > 0.3 ? (now * 0.45 % 1.6) : -1
 
     // -- the head and face
@@ -696,7 +696,7 @@ MascotBase {
     headRoll = near(headRoll, 5 * hear + 5 * ask * sway - 4 * sorry + 4 * sl + 2.5 * think - 4 * wave + 5 * nodOff + typing * (2.5 * S.lean * (1 - musing) - 3 * musing + 4 * wind + 5 * peekUp) + D * M.head, mix(7, 12, D), dt)
 
     var lid = off || asleep ? 0 : dz ? 0.5 - 0.42 * nodOff : 1 - typing * (0.16 + 0.2 * wind + 0.1 * rush - 0.2 * slip) * (1 - peekUp) * (1 - musing) - 0.10 * think * (1 - eureka)
-    lid *= (1 - blink) * (1 - D * M.shut) * (1 - 0.35 * D * M.daze)
+    lid *= (1 - blink) * (1 - D * M.shut) * (1 - 0.08 * D * M.daze)
     lidL = near(lidL, lid, blink > 0 ? 60 : 14, dt)
     lidR = near(lidR, lid * (1 - 0.16 * think * (1 - eureka)) * (1 - D * M.wink), blink > 0 ? 60 : mix(14, 24, D), dt)
     wideE = near(wideE, hear * 0.8 + eureka + 0.18 * hopA + (an === "catch" && A < 2.6 ? 0.6 : 0) + 0.5 * peekUp + 0.8 * held + 1.0 * slip + 0.6 * D * M.daze, 14, dt)
@@ -1113,8 +1113,8 @@ MascotBase {
     // her light comes back on
     Mote {
       visible: c.halo >= 0
-      opacity: 0.8 * Math.pow(1 - Math.max(0, c.halo), 1.6)
-      size: 5 + 13 * Math.sqrt(Math.max(0, c.halo))
+      opacity: 1 - Math.max(0, c.halo)
+      size: 9 + 9 * Math.sqrt(Math.max(0, c.halo))
       x: (8 + c.bodyX) * c.u - width / 2
       y: (7 + c.bodyY) * c.u - height / 2
     }
