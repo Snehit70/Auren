@@ -22,7 +22,9 @@ export const Desk = memo(function Desk({ width, dark, mood, tool = '', run = tru
   const reduced = useReducedMotion();
   const saver = useApp(s => s.system.saver && !s.still);
   const lighter = useApp(s => s.still || s.system.saver);
-  useEffect(() => { if (saver) spare(); }, [saver]);
+  // Not on the pages before the app is set up: nothing may lie over their one button.
+  const ready = useApp(s => !!s.paired && s.chosen);
+  useEffect(() => { if (saver && ready) spare(); }, [saver, ready]);
   const calm = reduced || lighter || !run;
   const s = usePick(a => {
     const fresh = a.inbox.items.filter(i => i.id > a.inbox.seen && !a.hidden.includes(i.id));
@@ -45,7 +47,7 @@ export const Desk = memo(function Desk({ width, dark, mood, tool = '', run = tru
   return (
     <View style={full} pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants">
       <Animated.View key={plate} entering={FadeIn.duration(500)} exiting={FadeOut.delay(300).duration(300)} style={StyleSheet.absoluteFill}>
-        <Image source={ART[plate]} fadeDuration={0} style={full} />
+        <Plate src={ART[plate]} size={full} />
         <Ground color={FLOOR[plate]} style={at(0, 540, PLATE.w, 80)} />
       </Animated.View>
       {mood === 'asking' && (
@@ -59,7 +61,7 @@ export const Desk = memo(function Desk({ width, dark, mood, tool = '', run = tru
       {s.letter && <Animated.View entering={FadeInUp.duration(360)} exiting={FadeOut} style={at(140.75, 415.25, 86.5, 52.5)}><Image source={require('../assets/art/envelope.webp')} style={ui.fill} resizeMode="stretch" /></Animated.View>}
       {s.print && <Animated.View entering={FadeInUp.duration(360).delay(90)} exiting={FadeOut} style={at(212, 399.25, 86.5, 61.75)}><Image source={require('../assets/art/print.webp')} style={ui.fill} resizeMode="stretch" /></Animated.View>}
       <Animated.View style={[StyleSheet.absoluteFill, unlit]}>
-        <Image source={ART.off} fadeDuration={0} style={full} />
+        <Plate src={ART.off} size={full} />
         <Ground color={FLOOR.off} style={at(0, 540, PLATE.w, 80)} />
       </Animated.View>
       <View style={at(134, 176, 218, 143)}><Screen mood={mood} tool={tool} calm={calm} width={218 * k} /></View>
@@ -67,11 +69,18 @@ export const Desk = memo(function Desk({ width, dark, mood, tool = '', run = tru
       <View style={{ position: 'absolute', left: (FEET.x - FEET.tall * 0.42) * k, top: (FEET.y - FEET.tall) * k, opacity: mood === 'off' ? 0.6 : mood === 'waking' ? 0.8 : 1 }}>
         <Mascot mood={mood} height={FEET.tall * k} asleep={asleep} />
       </View>
-      {run && !calm && <Fair />}
+      {run && !calm && ready && <Fair />}
     </View>
   );
 });
 
+/** The picture, and its own reflection over it, so the wall goes on up behind the status bar when the scene stands lower. */
+const Plate = ({ src, size }: { src: number; size: { width: number; height: number } }) => (
+  <>
+    <Image source={src} fadeDuration={0} style={[size, { position: 'absolute', top: -size.height, transform: [{ scaleY: -1 }] }]} />
+    <Image source={src} fadeDuration={0} style={size} />
+  </>
+);
 /** The last of the picture melts into the colour under it. */
 const Ground = ({ color, style }: { color: string; style: object }) => (
   <View style={style}>

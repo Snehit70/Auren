@@ -2,7 +2,7 @@
  * The state gallery: `auren://demo/<scene>?look=simple&theme=light` draws one state with an engine that only pretends.
  * It is in preview builds, where CI opens every scene and keeps a picture of it. A release build doesn't have it.
  */
-import { Linking } from 'react-native';
+import { Keyboard, Linking } from 'react-native';
 import { fair } from './Desk';
 import { native, standIn } from './engine';
 import type { Engine, Item, Line, Link, Pc, Question, Snapshot, Step } from './engine';
@@ -144,6 +144,7 @@ function pose(url: string) {
     },
   };
   fair.watch = false;
+  Keyboard.dismiss();
   standIn(new Proxy(own, { get: (o, k) => o[k as string] ?? (() => Promise.resolve('ok')) }) as unknown as Engine);
   start();
   useApp.setState({ viewer: null, route: [], tall: false, draft: '', page: 'now', raised: false, broken: false, voiceFolded: false, ...scene.app });

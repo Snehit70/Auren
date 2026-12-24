@@ -13,7 +13,7 @@ import { clock, day } from './words';
 import type { Scroll } from './scroll';
 
 export const Conversation = memo(function Conversation({ on, scroll }: { on: boolean; scroll: Scroll }) {
-  const s = usePick(a => ({ lines: a.lines, ids: a.ids, older: a.older, find: a.find, fresh: a.fresh, pc: a.paired?.name || 'your PC', keep: a.prefs.history, own: a.own }));
+  const s = usePick(a => ({ lines: a.lines, ids: a.ids, older: a.older, find: a.find, read: !a.older || a.ids.length > 0, fresh: a.fresh, pc: a.paired?.name || 'your PC', keep: a.prefs.history, own: a.own }));
   const c = useColors();
   const { margin } = useRoom();
   const live = s.ids.some(i => s.lines[i]?.how === 'sent' || s.lines[i]?.how === 'stopping');
@@ -70,7 +70,7 @@ export const Conversation = memo(function Conversation({ on, scroll }: { on: boo
           {s.fresh === 'sending' ? <Spin /> : <Do color="text" onPress={() => tell(engine().startFresh(false))}>{s.fresh === 'waiting' ? 'Cancel' : 'Close'}</Do>}
         </View>
       )}
-      {rows.length === 0 ? (
+      {!s.read ? null : rows.length === 0 ? (
         <View style={{ paddingHorizontal: margin, paddingTop: 8 }}>
           <T>{words ? 'No match on this phone.' : searching ? 'Your words and the replies, as far back as this phone keeps them.'
             : s.keep === 0 ? 'Nothing said yet. History is off, so nothing is kept after you close the app.' : 'Nothing said yet. What you ask and what Auren answers stays here.'}</T>

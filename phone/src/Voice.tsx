@@ -44,7 +44,7 @@ export function VoicePage({ figure }: { figure?: boolean }) {
   return (
     <View style={[at.fill, { paddingHorizontal: margin }]}>
       <View style={at.head}>
-        {figure && <Mascot mood={mood} height={56} />}
+        {figure && <View style={at.figure}><Mascot mood={mood} height={56} /></View>}
         <View style={at.fill} accessibilityLiveRegion="polite">
           <T size="title" weight="bold" color={armed ? 'bad' : 'text'}>{title}</T>
           {!!s.ask && !!t && <Waiting />}
@@ -158,7 +158,7 @@ export function HandsBar() {
 }
 
 const at = StyleSheet.create({
-  fill: { flex: 1 }, shrink: { flexShrink: 1 }, head: { flexDirection: 'row', alignItems: 'center', minHeight: 60, gap: 12 }, words: { paddingTop: 8, paddingBottom: 16, flexGrow: 1 },
+  fill: { flex: 1 }, shrink: { flexShrink: 1 }, head: { flexDirection: 'row', alignItems: 'center', minHeight: 60, gap: 12 }, figure: { marginRight: 12 }, words: { paddingTop: 8, paddingBottom: 16, flexGrow: 1 },
   step: { marginTop: 16 }, row: { flexDirection: 'row', alignItems: 'center', gap: 12 }, more: { minHeight: 28, marginTop: 4 },
   controls: { flexDirection: 'row', justifyContent: 'center', alignItems: 'flex-end', gap: 28, paddingTop: 10, paddingBottom: 16 },
   side: { width: 76, alignItems: 'center', gap: 6 }, disc: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },

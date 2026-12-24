@@ -50,6 +50,8 @@ export function DeskShell() {
   const left = wide ? pane : 0;
   const W = room.width - left;
   const k = pane / PLATE.w;
+  // The scene starts low enough for the app's name to stand clear of the plant.
+  const drop = Math.max(0, inset.top + 46 - 103 * k);
   const line = Math.min(room.fontScale, 1.6);
   const gap = Math.round(34 * line + 34);
   const [short, setShort] = useState(170);
@@ -58,7 +60,7 @@ export function DeskShell() {
   // Room for the desk is what the folders leave, in steps, so a line more or less doesn't move the whole page.
   const needed = Math.ceil((gap * 3 + short + footRest + 14) / 20) * 20;
   const strip = inset.top + 56;
-  const deskH = wide ? inset.top + 16 : room.huge ? strip : Math.max(H * 0.22, Math.min(H * 0.54, PLATE.floor * k, 420, H - needed));
+  const deskH = wide ? inset.top + 16 : room.huge ? strip : Math.max(H * 0.22, Math.min(H * 0.54, PLATE.floor * k + drop, 420, H - needed));
   const rest: Record<Page, number> = { inbox: deskH, conversation: deskH + gap, now: deskH + gap * 2 };
 
   const [full, setFull] = useState(false);
@@ -102,7 +104,7 @@ export function DeskShell() {
 
   const scene = useAnimatedStyle(() => {
     const seen = wide ? H : Math.min(inboxY.value, talkY.value, nowY.value);
-    return { transform: [{ translateY: -Math.min(190 * k, Math.max(0, 374 * k - seen)) }] };
+    return { transform: [{ translateY: drop - Math.min(190 * k + drop, Math.max(0, 374 * k + drop - seen)) }] };
   });
   const bar = useAnimatedStyle(() => {
     const seen = wide ? H : Math.min(inboxY.value, talkY.value, nowY.value);
@@ -115,7 +117,7 @@ export function DeskShell() {
   return (
     <View style={[at.fill, { backgroundColor: c.bg }]}>
       {!s.under && <StatusBar style={dark || (unlit && !stripped) ? 'light' : 'dark'} />}
-      <View style={[at.desk, { width: pane, height: wide ? H : Math.min(H, PLATE.h * k + 40), backgroundColor: FLOOR[mood === 'off' ? 'off' : dark ? 'night' : 'day'] }]}>
+      <View style={[at.desk, { width: pane, height: wide ? H : Math.min(H, PLATE.h * k + drop + 40), backgroundColor: FLOOR[mood === 'off' ? 'off' : dark ? 'night' : 'day'] }]}>
         <Animated.View style={[at.scene, scene]}><Desk width={pane} dark={dark} mood={mood} tool={step} run={!s.covered && (wide || !stripped)} /></Animated.View>
         {!stripped && <Header />}
         {!wide && (
@@ -139,7 +141,7 @@ export function DeskShell() {
               }
               bare={(speaking && p === 'now') || (open && p === 'inbox')} >
               {p === 'now' && (
-                <Show on={level === 0} style={[at.short, { top: title + 6 }]}>
+                <Show on={level === 0} style={[at.short, { top: title + 6, maxHeight: Math.max(0, H - rest.now - foot - title - 6) }]}>
                   <Pressable accessible={false} onPress={() => show('now')} style={{ paddingHorizontal: room.margin }} onLayout={e => setShort(e.nativeEvent.layout.height)}><NowShort /></Pressable>
                 </Show>
               )}
@@ -269,7 +271,7 @@ const at = StyleSheet.create({
   fill: { flex: 1 }, shrink: { flexShrink: 1 }, desk: { position: 'absolute', left: 0, top: 0, overflow: 'hidden' }, stack: { position: 'absolute', top: 0, bottom: 0, overflow: 'hidden' },
   folder: { position: 'absolute', left: 0, top: 0 }, head: { alignSelf: 'flex-start', width: '68%' }, title: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   grab: { position: 'absolute', top: 8, left: '42%', width: 36, height: 4, borderRadius: 2, backgroundColor: '#18151B55' },
-  scene: { position: 'absolute', left: 0, top: 0 }, short: { position: 'absolute', left: 0, right: 0 }, page: { position: 'absolute', left: 0, right: 0, overflow: 'hidden' },
+  scene: { position: 'absolute', left: 0, top: 0 }, short: { position: 'absolute', left: 0, right: 0, overflow: 'hidden' }, page: { position: 'absolute', left: 0, right: 0, overflow: 'hidden' },
   tools: { position: 'absolute', flexDirection: 'row', alignItems: 'center' }, foot: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   top: { flexDirection: 'row', alignItems: 'center' }, word: { flex: 1, letterSpacing: -0.6 }, name: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '52%' },
   rule: { width: 1, height: 20, marginLeft: 12, opacity: 0.4 }, strip: { position: 'absolute', left: 0, right: 0, top: 0 },

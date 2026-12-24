@@ -18,7 +18,7 @@ export function Mini({ look, width }: { look: Look; width: number }) {
   const box = { width, height: width * HIGH, backgroundColor: c.bg };
   if (look === 'simple') return (
     <View style={[box, { padding: 30 * u }]} pointerEvents="none" importantForAccessibility="no-hide-descendants">
-      <View style={[at.line, { gap: 12 * u, height: 60 * u }]}><View style={{ width: 16 * u, height: 16 * u, borderRadius: 8 * u, backgroundColor: c.good }} /><Text allowFontScaling={false} style={[...small(28, c.text, 'semi'), at.fill]}>Studio PC</Text><Icon name="gear-six" size={38 * u} color={c.text} /></View>
+      <View style={[at.line, { gap: 12 * u, height: 60 * u }]}><Text allowFontScaling={false} style={[...small(38, c.text, 'bold'), at.fill]}>auren</Text><View style={{ width: 16 * u, height: 16 * u, borderRadius: 8 * u, backgroundColor: c.good }} /><Text allowFontScaling={false} style={small(28, c.text, 'semi')}>Studio PC</Text><Icon name="gear-six" size={38 * u} color={c.text} /></View>
       <View style={[at.line, { gap: 34 * u, height: 70 * u, borderBottomWidth: 1, borderBottomColor: c.hair }]}>
         <View><Text allowFontScaling={false} style={small(29, c.text, 'bold')}>Now</Text><View style={{ height: 7 * u, backgroundColor: c.accent, marginTop: 4 * u }} /></View>
         <Text allowFontScaling={false} style={small(29, c.second)}>Conversation</Text><Text allowFontScaling={false} style={small(29, c.second)}>Inbox</Text>

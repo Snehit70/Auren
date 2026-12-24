@@ -13,6 +13,7 @@ import { Node, Turn } from './Turn';
 import { Do, Hair, IconButton, Press } from './ui';
 import { HandsBar } from './Voice';
 import { ACT, busy, end, handsEnded, older, plural, span, stepWords, wire } from './words';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import type { Scroll } from './scroll';
 
 export const Now = memo(function Now({ on, scroll }: { on: boolean; scroll: Scroll }) {
@@ -33,8 +34,10 @@ export const Now = memo(function Now({ on, scroll }: { on: boolean; scroll: Scro
 
 const TRY = ["What's on my screen?", 'Find the PDF I downloaded today', 'Pause the music'];
 export function Examples({ short }: { short?: boolean }) {
+  // Until what was said before has been read, the room is kept and nothing is claimed.
+  const read = useApp(s => !s.older || s.ids.length > 0);
   return (
-    <View>
+    <View style={!read && at.unread} pointerEvents={read ? 'auto' : 'none'} importantForAccessibility={read ? 'auto' : 'no-hide-descendants'}>
       <T size={short ? 'row' : 'title'} weight="semi" color={short ? 'second' : 'text'} style={short ? undefined : at.gap}>Try one:</T>
       {TRY.map((t, i) => (
         <View key={t}>
@@ -152,7 +155,8 @@ function Rows() {
   } else if (k === 'connected' && s.pc.state === 'speaking' && !s.own && !s.talk) row = (
     <Notice icon="speaker-high" title={s.pc.silent ? `Showing a reply on ${name}` : `Speaking on ${name}`} acts={[['Stop speaking', () => tell(engine().stop('desk'))]]} />
   );
-  return row && <View style={[at.rows, { paddingHorizontal: margin, borderTopColor: c.hair }]}>{row}</View>;
+  // It comes into view once the folders have made room for it.
+  return row && <Animated.View entering={FadeIn.delay(180).duration(140)} style={[at.rows, { paddingHorizontal: margin, borderTopColor: c.hair }]}>{row}</Animated.View>;
 }
 /** Everything at the foot of a page, in the order it matters. */
 export function Foot({ typing }: { typing: boolean }) {
@@ -168,7 +172,7 @@ export function Foot({ typing }: { typing: boolean }) {
 }
 
 const at = StyleSheet.create({
-  page: { paddingTop: 8, paddingBottom: 28 }, fill: { flex: 1 }, gap: { marginBottom: 6 },
+  page: { paddingTop: 8, paddingBottom: 28 }, unread: { opacity: 0 }, fill: { flex: 1 }, gap: { marginBottom: 6 },
   example: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12 }, tight: { minHeight: 48 },
   short: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginTop: 8 }, count: { marginLeft: 36, marginTop: 2 }, acts: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 24 },
   notice: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 10 }, sign: { paddingTop: 2 }, rows: { borderTopWidth: StyleSheet.hairlineWidth * 2 },

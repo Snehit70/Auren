@@ -41,14 +41,15 @@ def main() -> int:
     time.sleep(6)
     shoot(out / "first-run.png")
     bad = []
-    for name in sys.argv[4:] or scenes():
+    for n, name in enumerate(sys.argv[4:] or scenes()):
         since = adb("shell", "date", "+%m-%d_%H:%M:%S.000").strip().replace("_", " ")
         url = f"auren://demo/{name}?look={look}\\&theme={theme}"
         adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", url, APP)
         if name == "share":
             adb("shell", "am", "start", "-W", "-n", f"{APP}/app.auren.core.ShareActivity",
                 "-a", "android.intent.action.SEND", "-t", "text/plain", "--es", "android.intent.extra.TEXT", "Hello")
-        time.sleep(1)
+        # The emulator is slow: what moves has to have come to rest before the picture.
+        time.sleep(8 if n == 0 else 3)
         shoot(out / f"{name}.png")
         log = [x for x in adb("logcat", "-d", "-T", since).splitlines() if BROKEN.search(x)]
         if log or not adb("shell", "pidof", APP).strip():
