@@ -245,7 +245,8 @@ address they came from.
 | Call | Body / query | Answer |
 |---|---|---|
 | `GET /v1/hello` | | `{app, api, pc, addrs: [{ip, via: tailscale\|netbird\|lan, later?}], fp}`, plus `device` with a valid token. `via` is descriptive provider metadata; `later: true` marks a VPN's remembered address given while that VPN is off |
-| `POST /v1/pair` | `{code, name}` | `{token, device, pc, api, addrs, fp}`; 403 `{error}` for a wrong, used or expired code |
+| `POST /v1/pair` | `{code, name}` | `{token, device, pc, api, addrs, fp, first}` (`first`: no other phone is paired, so the conversation starts afresh); 403 `{error}` for a wrong, used or expired code |
+| `DELETE /v1/pair` | | `{ok: true}`: the phone unpaired itself, so its token stops working here too |
 | `GET /v1/inbox` | `after`, `limit` (≤ 200) | `{items, next, last}` |
 | `GET /v1/inbox/{id}/file` | | the image or file (404 if gone) |
 | `POST /v1/share` | `{id, kind: text\|link\|image, action: ask\|clipboard\|open, text, note, data (base64), mime}` (≤ 20 MB, else 413) | `{status}`: `ok`, `busy` (409) or `error: …` |
@@ -255,7 +256,7 @@ An inbox item: `{id, kind, title, at, text?, url?, file?: {name, size, mime}}`.
 
 **WebSocket.** Text frames are JSON objects; binary frames are PCM audio (16 kHz, mono, s16le) for the
 listen this phone started (frames from any other phone are dropped). On connect the PC sends
-`{"type":"hello", api, pc, addrs, fp, device, inboxLast, state}`; the app takes its address list from
+`{"type":"hello", api, pc, addrs, fp, device, inboxLast, phones, state}`; the app takes its address list from
 `addrs`, so a PC whose LAN address changed is found again the next time it says hello (over a VPN, if
 the old LAN address no longer answers; with Wi-Fi alone, pair again). While a VPN is off, `addrs` (and the
 pairing code) still list its remembered address from when it was last up, marked `later`, so a phone that
@@ -314,6 +315,50 @@ voiceName, awaiting, question, until, ask, transcript, reply, silent, tool, remi
 empty text when there was nothing to say), `ended` (`{id}`, the turn ended without a reply: nothing was
 heard, or it was stopped), `lost` (`{id}`, after `resume` or a resend), `inbox` (`{item}`), `busy`, `revoked` (then
 close code 4401), `error`. When the server stops or moves, open connections are closed (1012).
+
+### Protocol 2
+
+An addition to API v1, not a new version: an app that never heard of it notices nothing, and an app that
+speaks it works with an older PC (it hides what that PC can't tell it). Every hello, and the answer to
+`/v1/pair`, carries `proto: 2` and `run`, a random ID for this run of Auren. An app that speaks it connects
+to `/v1/ws?proto=2`; the messages `finished` and `limit` go only to those.
+
+**More in the state.** All of it is what is true now, so a phone that reconnects misses nothing.
+
+| Field | |
+|---|---|
+| `now` | The PC's clock (seconds), to place its other times on the phone's |
+| `run`, `proto` | As in the hello |
+| `mascot` | `{name, version}`: the mascot picked on the PC, and Auren's version |
+| `request`, `device` | Whose request is running or being heard: the phone's request ID and the phone |
+| `steps` | While a request runs, what it did so far: `{tool, doing, did, at, s, how}`. `doing` and `did` are the words for a running and a finished step, `s` how long it took, `how` is `running`, `done`, `failed` or `asked` (it stopped to ask) |
+| `asking` | The open question, whole: `{ask, questions: [{question, text?, to?, app?, complete}], complete, at, until, carries?}`. One answer covers all of `questions`. `complete: false` means some of what a yes would approve isn't here: the app then offers no Yes. `carries`: at the "ask once per task" level, for how many seconds a yes also covers the same kind of action in this task |
+| `lastAsk` | How the last question ended: `{ask, how, at, by?, device?, action?, why?}`. `how` is `yes`, `no`, `late` (its time ran out) or `gone` (something took it away); `by` is `desk` or `phone`. `action: "failed"` with `why`: the yes counted, but what it approved failed |
+
+**More from the phone.**
+
+| `type` | Fields | |
+|---|---|---|
+| `ask`, `talk.start` | `approve: false` | These words never answer an open question, whatever they say: only `answer` does. A plain yes or no while one is open comes back as `finished` with `how: "unanswered"` and its `text` |
+| `talk.start` | `hold: true` | The user is holding or locked Talk, so a pause doesn't send. After two minutes the PC stops listening and sends `limit`; nothing goes until `talk.stop` (send it) or `talk.discard`, and after a minute without either it is dropped |
+| `talk.stop` | `draft: true` | End the recording but send nothing: `finished` with `how: "draft"` brings its `text` |
+| `talk.discard` | | Throw this phone's recording away. Unlike `cancel`, whatever else runs goes on. `discarded` or `not listening` |
+| `cancel` | `request`, or `owner: "desk"` | Stop only that request, or only the desk's; `not running` if it isn't the one running any more |
+| `status` | `ids` | What became of these requests, answered by `{"type":"status", run, requests: {id: …}}`: how each ended (as `finished`), `{"how":"running"}`, or `{"how":"never"}`. A kept reply is sent first |
+
+**More from the PC.**
+
+| `type` | Fields | |
+|---|---|---|
+| `finished` | `id`, `how`, `began`, `text?`, `steps?` | A request of this phone ended, after its `reply` or `ended`. `how`: `done`, `asked` (its reply asks something), `failed`, `stopped`, `nothing` (nothing was heard or sent), `draft`, `unanswered` or `unknown`. `began`: it had started to change something, so asking again could do it twice |
+| `limit` | `id`, `text` | This phone's recording reached two minutes; `text` is what was heard |
+
+**Never twice.** An app that lost the link after sending doesn't send again by itself. It asks for the
+`status` of the IDs it was waiting for: `never` from the same `run` it sent them to means the PC never got
+them, so sending again is safe. From another `run` nobody knows, and the app says so.
+
+An `inbox` item made for a phone's request carries `device` and `request`, so that phone can show it in the
+conversation too.
 
 ## Files
 

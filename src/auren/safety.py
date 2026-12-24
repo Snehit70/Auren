@@ -630,6 +630,7 @@ class Pending:
     lock: Any = None                          # held while checking and running (the browser's or the screen's)
     kinds: frozenset[str] = field(default_factory=frozenset)
     say: Callable[[str], str | None] | None = None    # result -> what to say if there is nothing for the brain to add, else None
+    full: dict | None = None                  # what `question` had to shorten, whole, for a phone (phone_feed.question)
 
 
 class Confirmations:
@@ -651,13 +652,14 @@ class Confirmations:
 
     def request(self, session: str, turn: int, question: str, run: Callable[[], Any],
                 check: Callable[[], None] | None = None, lock: Any = None, *,
-                kinds: Iterable[str] = (), say: Callable[[str], str | None] | None = None) -> dict:
+                kinds: Iterable[str] = (), say: Callable[[str], str | None] | None = None,
+                full: dict | None = None) -> dict:
         token = secrets.token_hex(3)
         with self._lock:
             mine = self._pending.setdefault(session, {})
             for old in [t for t, p in mine.items() if p.turn < turn]:
                 del mine[old]                     # a new question replaces what an earlier message left open
-            mine[token] = Pending(question, run, check, turn, time.time(), lock, frozenset(kinds), say)
+            mine[token] = Pending(question, run, check, turn, time.time(), lock, frozenset(kinds), say, full)
         return {"status": "needs_confirmation", "token": token, "ask_user": question,
                 "note": "Request the other steps of the user's task that don't depend on this one's result too, "
                         "then ask the user once, covering everything waiting, and stop. Only if they say yes in "

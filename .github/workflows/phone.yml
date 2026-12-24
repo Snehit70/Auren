@@ -1,0 +1,167 @@
+name: phone
+
+# Checks and builds the phone app in phone/ on a branch, as an app of its own (app.auren.preview): it installs
+# beside the released app, and is signed with Expo's shared debug key.
+on:
+  push:
+    branches: [feat/phone-revamp]
+    paths: ['phone/**', 'src/**', 'tests/**', 'pyproject.toml', 'uv.lock', '.github/workflows/phone.yml']
+permissions:
+  contents: read
+concurrency:
+  group: phone-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  AUREN_APP_ID: app.auren.preview
+
+jobs:
+  pc:
+    if: github.repository == 'Snehit70/Auren'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: uv run ruff check src tests
+      - if: success() || failure()
+        run: uv run pytest -q
+
+  app:
+    if: github.repository == 'Snehit70/Auren'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: phone
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: phone/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - if: success() || failure()
+        run: npm test
+
+  engine:
+    if: github.repository == 'Snehit70/Auren'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: phone
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: phone/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      - run: npm ci
+      - run: npx expo prebuild --platform android --no-install
+      - name: Compile the Kotlin engine and run its tests
+        working-directory: phone/android
+        run: ./gradlew :auren:testReleaseUnitTest -PreactNativeArchitectures=arm64-v8a --max-workers=2
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: engine-reports
+          path: phone/modules/auren/android/build/reports/
+
+  apk:
+    if: github.repository == 'Snehit70/Auren'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      EXPO_PUBLIC_DEMO: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: phone/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      # Phonon's library takes a while to build: kept while its pins (in the script) stay.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/auren-build
+            ~/.cargo/bin/cargo-ndk
+          key: phonon-${{ hashFiles('android/native/build-phonon.sh') }}
+      - name: Build Phonon's library
+        run: |
+          android/native/build-phonon.sh
+          mkdir -p phone/modules/auren/android/src/main/jniLibs/arm64-v8a
+          cp android/app/src/main/jniLibs/arm64-v8a/libptts_ffi.so phone/modules/auren/android/src/main/jniLibs/arm64-v8a/
+      - working-directory: phone
+        run: npm ci && npx expo prebuild --platform android --no-install
+      - name: Build the app
+        working-directory: phone/android
+        run: ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64 --max-workers=3
+      - name: Check it
+        run: |
+          apk=phone/android/app/build/outputs/apk/release/app-release.apk
+          unzip -l "$apk" | grep -q 'lib/arm64-v8a/libptts_ffi.so' || { echo "the APK has no Phonon library"; exit 1; }
+          "$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)" verify --print-certs "$apk"
+          mkdir out && cp "$apk" out/auren-preview.apk
+          (cd out && sha256sum auren-preview.apk >auren-preview.apk.sha256 && ls -l)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: auren-preview
+          path: out/
+
+  smoke:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        look: [companion, simple]
+        theme: [dark, light]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: auren-preview
+          path: apk
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: false
+          script: |
+            adb install -g apk/auren-preview.apk
+            python3 phone/smoke.py screens ${{ matrix.look }} ${{ matrix.theme }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-${{ matrix.look }}-${{ matrix.theme }}
+          path: screens/

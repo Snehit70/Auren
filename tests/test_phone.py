@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 from starlette.testclient import TestClient, WebSocketDenialResponse
 
-from auren import daemon, ears, integrations, phone, phone_server, tools
+from auren import daemon, ears, integrations, phone, phone_feed, phone_server, tools
 from auren.daemon import Turn
 
 REAL_LAN_NETWORKS = phone.lan_networks
@@ -364,7 +364,7 @@ class _Daemon:
     async def phone_talk(self, turn, audio, hands_free=False, fresh=False):
         return "busy" if self.busy else "ok"
 
-    async def phone_talk_stop(self, device):
+    async def phone_talk_stop(self, device, draft=False):
         return "not listening"
 
     async def cancel(self):
@@ -1791,7 +1791,7 @@ def test_pairing_a_phone_doesnt_hide_a_revoke_from_the_sweeper(server):
 
 def test_an_old_stop_doesnt_detach_a_newer_listen():
     class D(_Daemon):
-        async def phone_talk_stop(self, device):
+        async def phone_talk_stop(self, device, draft=False):
             await asyncio.sleep(0.05)              # waiting for the transcript
             return "stopped"
 
@@ -2590,3 +2590,215 @@ def test_conn_reports_the_path_it_came_in_on():
     class WS2:
         scope = {"server": ("192.168.1.20", 8735)}
     assert phone_server.Conn(WS2(), {"id": "d"}, []).via == "lan"
+
+
+# --- protocol 2 (docs/phone.md): what the app is told beyond the state ---------------------------------
+
+class _Hub2(_Hub):
+    """Keeps how each turn ended, and what the time limit asked."""
+    def __init__(self):
+        super().__init__()
+        self.how, self.limits = {}, []
+
+    def closed(self, turn):
+        super().closed(turn)
+        self.how[turn.id] = turn
+
+    def limit(self, turn, text):
+        self.limits.append((turn.id, text))
+
+
+def _open_question(d, question="Close Calc?", run=None, **more):
+    d.tools.new_turn(SESSION)
+    turn = d.tools._session(SESSION).turn
+    d.tools.confirmations.request(SESSION, turn, question, run or (lambda: "ok"), **more)
+
+
+def test_steps_say_what_was_done_and_how_it_ended():
+    s = phone_feed.Steps()
+    s.begin("open_app", "Opening Firefox")
+    s.end("open_app", "done")
+    s.end("chat_send", "asked")                    # the tool's end can come before the brain says it began
+    s.begin("chat_send", "Messaging Sam")
+    s.begin("web_search", "Searching the web")
+    assert [(r["did"], r["how"]) for r in s.rows] == [("Opened Firefox", "done"), ("Messaged Sam", "asked"),
+                                                      ("Searching the web", "running")]
+    s.over("done")
+    assert s.rows[-1]["how"] == "done" and all(r["s"] is not None for r in s.rows)
+
+
+def test_the_phone_gets_all_of_a_question_the_pc_shortens(tmp_path):
+    rt = tools.Runtime(tmp_path / "t.sock")
+    text = "echo " + "long " * 40
+    _open_question(type("D", (), {"tools": rt}), "Run `echo long…`?", full={"question": "Run this?", "text": text,
+                                                                            "app": "kitty", "complete": True})
+    asking = phone_feed.asking("a1", [p for _, p in rt.confirmations.batch(SESSION)], "ask")
+    assert asking["questions"] == [{"question": "Run this?", "text": text, "app": "kitty", "complete": True}]
+    assert asking["complete"] and "carries" not in asking
+    huge = phone_feed.question(rt.confirmations.batch(SESSION)[0][1].__class__(
+        "Run it?", None, None, 1, 0.0, full={"text": "x" * (phone_feed.MAX_FULL + 1)}))
+    assert not huge["complete"] and len(huge["text"]) == phone_feed.MAX_FULL
+
+
+def test_words_from_the_app_never_answer_a_question(tmp_path, monkeypatch):
+    ran = []
+
+    async def scenario(d):
+        d.phone = _Hub2()
+        _open_question(d, run=lambda: ran.append("calc") or "ok")
+        assert d.phone_ask(Turn("phone", "p1", "dev", approves=False), "yes") == "ok"
+        await _until(lambda: "p1" in d.phone.how)
+        ended = d.phone.how["p1"]
+        assert (ended.how, ended.text) == ("unanswered", "yes") and not d.brain.asked
+        assert d.tools.answerable(SESSION)                  # still open: its Yes button answers it
+        ask = d.phone_state()["asking"]["ask"]
+        assert d.yes_no(True, Turn("phone", "y1", "dev"), "phone", ask) == "approved 1"
+        await _until(lambda: ran and "y1" in d.phone.how)
+        last = d.phone_state()["lastAsk"]
+        assert (last["ask"], last["how"], last["by"], last["device"]) == (ask, "yes", "phone", "dev")
+
+    _turns(tmp_path, monkeypatch, scenario)
+    assert ran == ["calc"]
+
+
+def test_a_yes_that_fails_says_why(tmp_path, monkeypatch):
+    async def scenario(d):
+        d.phone = _Hub2()
+        _open_question(d, run=lambda: "error: that window is gone")
+        ask = d.phone_state()["asking"]["ask"]
+        assert d.yes_no(True, Turn("phone", "y1", "dev"), "phone", ask) == "approved 1"
+        await _until(lambda: "y1" in d.phone.how)
+        last = d.phone_state()["lastAsk"]
+        assert last["how"] == "yes" and last["action"] == "failed" and last["why"] == "that window is gone"
+
+    _turns(tmp_path, monkeypatch, scenario)
+
+
+def test_a_question_nobody_answered_is_told_apart(tmp_path, monkeypatch):
+    async def scenario(d):
+        _open_question(d)
+        ask = d.phone_state()["asking"]["ask"]
+        d.tools.confirmations.clear(SESSION)                # something took it away
+        assert {k: d.phone_state()["lastAsk"][k] for k in ("ask", "how")} == {"ask": ask, "how": "gone"}
+        _open_question(d, "Delete it?")
+        late = d.phone_state()["asking"]
+        d.tools.confirmations.clear(SESSION)
+        d._asked = (late["ask"], time.time() - 1)
+        assert d.phone_state()["lastAsk"]["how"] == "late"
+
+    _turns(tmp_path, monkeypatch, scenario)
+
+
+def test_how_a_request_ended_goes_with_its_turn(tmp_path, monkeypatch):
+    async def scenario(d):
+        d.phone = _Hub2()
+        d.phone_ask(Turn("phone", "p1", "dev"), "what time is it")
+        await _until(lambda: "p1" in d.phone.how)
+        assert (d.phone.how["p1"].how, d.phone.how["p1"].began) == ("done", False)
+        d.brain.go.clear()
+        d.phone_ask(Turn("phone", "p2", "dev"), "and now?")
+        await _until(lambda: len(d.brain.asked) == 2)
+        state = d.phone_state()
+        assert (state["request"], state["device"]) == ("p2", "dev") and "asking" not in state
+        await d.cancel()
+        await _until(lambda: "p2" in d.phone.how)
+        assert d.phone.how["p2"].how == "stopped"
+
+    _turns(tmp_path, monkeypatch, scenario)
+
+
+def test_a_recording_can_be_drafted_or_thrown_away(tmp_path, monkeypatch):
+    async def scenario(d):
+        d.phone = _Hub2()
+        assert await d.phone_talk(Turn("phone", "t1", "dev", hold=True), asyncio.Queue()) == "ok"
+        assert (await d.phone_talk_stop("dev", draft=True)).startswith("heard")
+        assert (d.phone.how["t1"].how, d.phone.how["t1"].text) == ("draft", _Ears.heard)
+        assert await d.phone_talk(Turn("phone", "t2", "dev", hold=True), asyncio.Queue()) == "ok"
+        assert await d.phone_talk_discard("other") == "not listening"
+        assert await d.phone_talk_discard("dev") == "discarded"
+        assert d.phone.how["t2"].how == "nothing" and d.listening is None
+        await asyncio.sleep(0.05)
+        assert not d.brain.asked
+
+    _turns(tmp_path, monkeypatch, scenario)
+
+
+def test_the_time_limit_asks_before_it_sends(tmp_path, monkeypatch):
+    """Two minutes in, still talking: nothing goes until the phone says so."""
+    async def scenario(d):
+        d.phone = _Hub2()
+        for rid, send in (("t1", True), ("t2", False)):
+            assert await d.phone_talk(Turn("phone", rid, "dev", hold=True), asyncio.Queue()) == "ok"
+            d.listening.held_seconds = daemon.MAX_LISTEN + 1
+            await _until(lambda rid=rid: (rid, _Ears.heard) in d.phone.limits)
+            assert d.listening is None and len(d.brain.asked) == (0 if send else 1)
+            if send:
+                await d.phone_talk_stop("dev")
+                await _until(lambda: "t1" in d.phone.how)
+            else:
+                assert await d.phone_talk_discard("dev") == "discarded"
+        assert len(d.brain.asked) == 1
+        assert (d.phone.how["t1"].how, d.phone.how["t2"].how) == ("done", "nothing")
+
+    _turns(tmp_path, monkeypatch, scenario)
+
+
+def test_status_says_what_became_of_a_request():
+    async def go():
+        d = _Daemon()
+        hub, conn = phone_server.Hub(d), _conn("dev")
+        conn.proto = 2
+        hub.conns.add(conn)
+        for rid in ("a1", "a2"):
+            await hub.request(conn, {"type": "ask", "id": rid, "text": "hi"})
+        d.open.clear()
+        d.open.add(("dev", "a2"))
+        hub.closed(Turn("phone", "a1", "dev", how="stopped", began=True))
+        return _drain(conn), await hub.request(conn, {"type": "status", "ids": ["a1", "a2", "a3"]})
+
+    sent, status = asyncio.run(go())
+    assert sent[-1] == {"type": "finished", "id": "a1", "how": "stopped", "began": True}
+    assert status == {"type": "status", "run": phone_feed.RUN, "requests": {
+        "a1": {"how": "stopped", "began": True}, "a2": {"how": "running"}, "a3": {"how": "never"}}}
+
+
+def test_an_older_app_gets_no_new_messages():
+    hub = phone_server.Hub(_Daemon())
+    old, new = _conn("dev"), _conn("dev")
+    new.proto = 2
+    hub.conns |= {old, new}
+    hub.closed(Turn("phone", "a1", "dev", how="nothing"))
+    hub.limit(Turn("phone", "a2", "dev"), "hello")
+    assert [m["type"] for m in _drain(old)] == ["ended"]
+    assert [m["type"] for m in _drain(new)] == ["ended", "finished", "limit"]
+
+
+def test_a_named_stop_ends_only_that_request():
+    async def go():
+        d = _Daemon()
+        hub, conn = phone_server.Hub(d), _conn("dev")
+        d.open.add(("dev", "a2"))
+        old = await hub.request(conn, {"type": "cancel", "id": "c1", "request": "a1"})
+        desk = await hub.request(conn, {"type": "cancel", "id": "c2", "owner": "desk"})
+        mine = await hub.request(conn, {"type": "cancel", "id": "c3", "request": "a2"})
+        return d.cancelled, old["status"], desk["status"], mine["status"]
+
+    assert asyncio.run(go()) == (1, "not running", "not running", "cancelled")
+
+
+def test_a_phone_can_unpair_itself(server):
+    client, _, _ = server
+    dev, token = _paired()
+    assert client.delete("/v1/pair").status_code == 401
+    assert client.delete("/v1/pair", headers=_auth(token)).json() == {"ok": True}
+    assert phone.devices() == [] and client.get("/v1/inbox", headers=_auth(token)).status_code == 401
+
+
+def test_what_a_phone_asked_for_says_which_request_it_was(rt):
+    dev, _ = _paired()
+    rt.asked_by(SESSION, (dev["id"], "a1"))
+    rt.call(SESSION, "send_to_phone", {"kind": "text", "content": "the list"})
+    rt.asked_by(SESSION, None)
+    rt.call(SESSION, "send_to_phone", {"kind": "text", "content": "from the desk"})
+    first, second = phone.items()
+    assert (first["device"], first["request"]) == (dev["id"], "a1") and "request" not in second

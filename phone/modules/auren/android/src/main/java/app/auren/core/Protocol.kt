@@ -1,0 +1,441 @@
+package app.auren.core
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.URLDecoder
+
+/**
+ * Auren's phone protocol, API v1 (docs/phone.md in the Auren repo): what the PC sends, what the phone
+ * sends, and the pairing link. Plain Kotlin and org.json only, so it is unit tested off the device.
+ */
+const val API = 1
+
+/** What the app asks for on top of API v1 (docs/phone.md, "Protocol 2"). An older PC ignores it. */
+const val PROTO = 2
+
+private fun octets(host: String): List<Int>? {
+    val parts = host.split(".")
+    if (parts.size != 4) return null
+    val n = parts.map { p -> p.toIntOrNull()?.takeIf { it in 0..255 && p == it.toString() } ?: return null }
+    return n
+}
+
+/** Mesh VPNs hand out 100.64.0.0/10 (Tailscale and NetBird included). */
+fun isOverlay(host: String): Boolean {
+    val n = octets(host) ?: return false
+    return n[0] == 100 && n[1] in 64..127
+}
+
+const val TAILSCALE_APP = "com.tailscale.ipn"
+const val NETBIRD_APP = "io.netbird.client"
+
+/** Provider labels for the PC's `via` field; a newer PC or provider falls back to "VPN". */
+val VPN_LABELS = mapOf("tailscale" to "Tailscale", "netbird" to "NetBird")
+
+/** A private LAN address (RFC 1918): what the PC listens on for the phone's Wi-Fi. */
+fun isPrivateLan(host: String): Boolean {
+    val n = octets(host) ?: return false
+    return n[0] == 10 || (n[0] == 172 && n[1] in 16..31) || (n[0] == 192 && n[1] == 168)
+}
+
+/** The app only ever talks to an address like these, and only over TLS pinned to the PC's certificate. */
+fun isPcAddress(host: String) = isOverlay(host) || isPrivateLan(host)
+
+/** How the phone reaches an address, as the app shows it. [via] is the PC's metadata: "tailscale", "netbird" or "lan". */
+fun pathOf(host: String, via: String = "") = VPN_LABELS[via] ?: if (isOverlay(host)) "VPN" else "Wi-Fi"
+
+/** The PC's advertised [addrs] objects: accepted addresses and their provider from `via`. */
+fun pcAddrs(array: JSONArray?): Pair<List<String>, Map<String, String>> {
+    val hosts = mutableListOf<String>()
+    val via = mutableMapOf<String, String>()
+    if (array == null) return hosts to via
+    for (i in 0 until array.length()) {
+        val o = array.optJSONObject(i) ?: continue
+        val ip = o.optString("ip").trim()
+        if (!isPcAddress(ip)) continue
+        if (ip !in hosts) hosts += ip
+        val v = o.optString("via").trim()
+        if (v.isNotEmpty()) via[ip] = v
+    }
+    return hosts to via
+}
+
+/** Whether [host] is on the network [net]/[prefix] (the phone's own Wi-Fi address and its prefix length). */
+fun onSubnet(host: String, net: String, prefix: Int): Boolean {
+    val a = octets(host) ?: return false
+    val b = octets(net) ?: return false
+    if (prefix !in 1..32) return false
+    val x = a.fold(0L) { acc, o -> acc * 256 + o }
+    val y = b.fold(0L) { acc, o -> acc * 256 + o }
+    val mask = (0xFFFFFFFFL shl (32 - prefix)) and 0xFFFFFFFFL
+    return (x and mask) == (y and mask)
+}
+
+/**
+ * The order to try the PC's addresses in: a LAN address on the phone's current Wi-Fi first (the short, direct
+ * path), then Tailscale, then any other LAN address. Within each, the one that worked last goes first.
+ * [wifi] is the phone's own Wi-Fi addresses with their prefix lengths.
+ */
+fun tryOrder(hosts: List<String>, wifi: List<Pair<String, Int>>, last: String?): List<String> {
+    val local = hosts.filter { h -> isPrivateLan(h) && wifi.any { (ip, n) -> onSubnet(h, ip, n) } }
+    val vpns = hosts.filter(::isOverlay)
+    val other = hosts.filter { isPrivateLan(it) && it !in local }
+    fun lastFirst(l: List<String>) = l.sortedByDescending { it == last }
+    return (lastFirst(local) + lastFirst(vpns) + lastFirst(other)).distinct()
+}
+
+/**
+ * The PC's addresses after a hello on [to] that listed [said]: what the PC listens on now, plus the address that
+ * worked. A hello that lists no VPN address (the PC's VPN is down for a moment) keeps the saved ones,
+ * so a LAN hello can't erase the only way back from away.
+ */
+fun mergeHosts(saved: List<String>, said: List<String>, to: String): List<String> {
+    if (said.isEmpty()) return saved
+    val vpns = if (said.any(::isOverlay)) emptyList() else saved.filter(::isOverlay)
+    return (said + to + vpns).filter(::isPcAddress).distinct()
+}
+
+private val FINGERPRINT = Regex("[0-9a-f]{64}")
+
+/**
+ * What `auren phone pair` shows:
+ * auren://pair?v=1&hosts=100.x.y.z,192.168.0.5&port=8735&code=...&fp=<sha256 of the PC's certificate>&pc=name
+ */
+data class Pairing(val hosts: List<String>, val port: Int, val code: String, val fp: String, val pc: String) {
+    companion object {
+        fun parse(text: String): Pairing? {
+            val s = text.trim()
+            if (!s.startsWith("auren://pair?")) return null
+            // A bad percent-escape (from any QR code or web page) is not a pairing link, not a crash.
+            val q = try {
+                s.substringAfter('?').split('&').mapNotNull {
+                    val k = it.substringBefore('=', "")
+                    if (k.isEmpty()) null else k to URLDecoder.decode(it.substringAfter('='), "UTF-8")
+                }.toMap()
+            } catch (e: IllegalArgumentException) {
+                return null
+            }
+            if ((q["v"]?.toIntOrNull() ?: return null) != API) return null
+            val hosts = hosts(q["hosts"].orEmpty().split(','))
+            val port = q["port"]?.toIntOrNull() ?: return null
+            val code = q["code"]?.takeIf { it.isNotBlank() } ?: return null
+            val fp = q["fp"]?.lowercase()?.replace(":", "")?.takeIf { FINGERPRINT.matches(it) } ?: return null
+            if (hosts.isEmpty() || port !in 1..65535) return null
+            return Pairing(hosts, port, code, fp, q["pc"].orEmpty().ifBlank { "PC" })
+        }
+
+        /** A pairing link made for a newer app: the scan says so instead of "that isn't an Auren code". */
+        fun tooNew(text: String): Boolean {
+            val v = Regex("""^auren://pair\?(?:.*&)?v=(\d+)(?:&|$)""").find(text.trim())?.groupValues?.get(1)
+            return (v?.toIntOrNull() ?: return false) > API
+        }
+
+        /** The addresses the app will use: VPN or private LAN ones, nothing else. */
+        fun hosts(raw: List<String>) = raw.map(String::trim).filter(::isPcAddress).distinct()
+    }
+}
+
+/** One thing a yes would approve. [text], [to] and [app]: the message itself, who gets it and where. */
+data class Question(val question: String, val text: String = "", val to: String = "", val app: String = "") {
+    fun toJson(): JSONObject = JSONObject().put("question", question).apply {
+        if (text.isNotEmpty()) put("text", text)
+        if (to.isNotEmpty()) put("to", to)
+        if (app.isNotEmpty()) put("app", app)
+    }
+}
+
+/** The open question: everything one yes or no answers. [complete] false: the PC cut some of it, so no Yes. */
+data class Asking(
+    val ask: String, val questions: List<Question>, val complete: Boolean, val until: Double,
+    val carries: Int = 0,                // seconds a yes also covers the same kinds of action; 0: only these
+) {
+    companion object {
+        fun from(o: JSONObject): Asking? {
+            val ask = o.optString("ask").ifEmpty { return null }
+            val a = o.optJSONArray("questions") ?: return null
+            val all = (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+            if (all.isEmpty()) return null
+            return Asking(
+                ask, all.map { Question(it.optString("question"), it.optString("text"), it.optString("to"), it.optString("app")) },
+                o.optBoolean("complete") && all.all { it.optBoolean("complete", true) }, o.optDouble("until", 0.0),
+                o.optInt("carries"),
+            )
+        }
+
+        /** An older PC sends one line, which it shortens itself: text at 57 characters and "…", names at 60. */
+        fun old(ask: String, question: String, until: Double): Asking? =
+            if (ask.isEmpty()) null else Asking(ask, listOf(Question(question)), !shortened(question), until)
+
+        fun shortened(q: String) = q.isBlank() || "…" in q || "..." in q || LONG_NAME.any { it.containsMatchIn(q) }
+
+        private val LONG_NAME = listOf(Regex("""["'“‘«][^"'“”‘’«»]{60,}["'”’»]"""), Regex(""" to .{60}(?: in |, |\?|$)"""))
+    }
+}
+
+/** How the last question ended: yes, no, late (its time ran out) or gone. [by] is "desk" or "phone". */
+data class LastAsk(val ask: String, val how: String, val at: Double, val by: String, val device: String,
+                   val failed: Boolean, val why: String)
+
+/** The PC's state, as the bar plugin and the mascot see it (state.json), plus who owns the turn. */
+data class AurenState(
+    val state: String = "off",
+    val detail: String = "",
+    val since: Double = 0.0,
+    val brain: String = "",
+    val safety: String = "",
+    val voice: Boolean = false,
+    val origin: String? = null,          // "desk", "phone" or null: nobody has the turn
+    val awaiting: Boolean = false,
+    val question: String = "",
+    val until: Double = 0.0,
+    val ask: String = "",                // which question is open: a Yes/No names it, so it can't approve another
+    val transcript: String = "",
+    val reply: String = "",
+    val tool: String = "",
+    val silent: Boolean = false,         // "speaking" with nothing to hear: the reply is only shown on the PC
+    val remind: Boolean = false,
+    val voiceName: String = "",          // the voice Auren speaks in, on the PC and on this phone (Voices.ALL)
+    // Who answers and how hard it thinks. "" from an older PC, which can't change them from here.
+    val mode: String = "",               // the setting: auto, claude or codex ([brain] is who answers right now)
+    val effort: String = "",             // Claude's: low, medium, high, xhigh, max
+    val codexEffort: String = "",        // Codex's: minimal, low, medium, high, xhigh
+    val codexModel: String = "",         // e.g. gpt-6-luna; "" when the PC doesn't say
+    // Protocol 2. An older PC leaves these as they are.
+    val proto: Int = 1,
+    val run: String = "",                // this run of Auren: another one forgot what was running or asked
+    val now: Double = 0.0,               // the PC's clock when it sent this
+    val request: String = "",            // the phone request running now, and the phone it is from
+    val device: String = "",
+    val asking: Asking? = null,
+    val lastAsk: LastAsk? = null,
+    val steps: String = "",              // the running request's steps, as JSON: this side only hands them on
+    val mascot: String = "",
+    val version: String = "",
+) {
+    val active get() = state in ACTIVE
+    val busyAtDesk get() = origin == "desk"
+    /** The PC would take a new request: nobody has the turn and nothing is running. */
+    val idle get() = origin == null && !active && state != "off" && state != "starting"
+    /** The question that is open, from either kind of PC. */
+    val open: Asking? get() = asking ?: if (proto < 2 && awaiting) Asking.old(ask, question, until) else null
+    /** Codex answers now (Codex only, or Auto after Claude's limit): the effort to show and set is Codex's. */
+    val codexAnswers get() = mode == "codex" || brain == "codex"
+
+    /** The PC's value of a setting the phone can change (Outgoing.setting's names); null for any other name. */
+    fun setting(name: String): String? = when (name) {
+        "brain" -> mode
+        "effort" -> effort
+        "codex-effort" -> codexEffort
+        else -> null
+    }
+
+    companion object {
+        val ACTIVE = setOf("listening", "thinking", "working", "speaking")
+
+        fun from(o: JSONObject) = AurenState(
+            state = o.optString("state", "off"),
+            detail = o.optString("detail"),
+            since = o.optDouble("since", 0.0),
+            brain = o.optString("brain"),
+            safety = o.optString("safety"),
+            voice = o.optBoolean("voice"),
+            origin = o.optNullString("origin"),
+            awaiting = o.optBoolean("awaiting"),
+            question = o.optString("question"),
+            until = o.optDouble("until", 0.0),
+            ask = o.optString("ask"),
+            transcript = o.optString("transcript"),
+            reply = o.optString("reply"),
+            tool = o.optString("tool"),
+            silent = o.optBoolean("silent"),
+            remind = o.optBoolean("remind"),
+            voiceName = o.optString("voiceName"),
+            mode = o.optString("mode"),
+            effort = o.optString("effort"),
+            codexEffort = o.optString("codexEffort"),
+            codexModel = o.optString("codexModel"),
+            proto = o.optInt("proto", 1),
+            run = o.optString("run"),
+            now = o.optDouble("now", 0.0),
+            request = o.optString("request"),
+            device = o.optString("device"),
+            asking = o.optJSONObject("asking")?.let(Asking::from),
+            lastAsk = o.optJSONObject("lastAsk")?.let {
+                LastAsk(it.optString("ask"), it.optString("how"), it.optDouble("at", 0.0), it.optString("by"),
+                    it.optString("device"), it.optString("action") == "failed", it.optString("why"))
+            },
+            steps = o.optJSONArray("steps")?.toString().orEmpty(),
+            mascot = o.optJSONObject("mascot")?.optString("name").orEmpty(),
+            version = o.optJSONObject("mascot")?.optString("version").orEmpty(),
+        )
+    }
+}
+
+/** Codex's model as people say it, like the bar panel: gpt-6-luna is GPT-6 Luna; other names stay as they are. */
+fun codexName(model: String): String {
+    val parts = model.split("-")
+    if (parts.size < 3 || parts[0] != "gpt") return model
+    return "GPT-" + parts[1] + " " + parts.drop(2).joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
+}
+
+data class InboxFile(val name: String, val size: Long, val mime: String)
+
+data class InboxItem(
+    val id: Long,
+    val kind: String,                    // text, link, image, file
+    val title: String,
+    val at: Double,
+    val text: String = "",
+    val url: String = "",
+    val file: InboxFile? = null,
+    val request: String = "",            // the request that sent it, when it was this phone's ([device])
+    val device: String = "",
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id); put("kind", kind); put("title", title); put("at", at)
+        if (text.isNotEmpty()) put("text", text)
+        if (url.isNotEmpty()) put("url", url)
+        if (request.isNotEmpty()) put("request", request)
+        if (device.isNotEmpty()) put("device", device)
+        file?.let { put("file", JSONObject().put("name", it.name).put("size", it.size).put("mime", it.mime)) }
+    }
+
+    companion object {
+        fun from(o: JSONObject): InboxItem? {
+            val id = o.optLong("id", 0)
+            val kind = o.optString("kind")
+            if (id <= 0 || kind !in setOf("text", "link", "image", "file")) return null
+            val f = o.optJSONObject("file")?.let {
+                InboxFile(it.optString("name", "file"), it.optLong("size"), it.optString("mime", "application/octet-stream"))
+            }
+            if ((kind == "image" || kind == "file") && f == null) return null
+            return InboxItem(id, kind, o.optString("title"), o.optDouble("at", 0.0), o.optString("text"), o.optString("url"), f,
+                o.optString("request"), o.optString("device"))
+        }
+    }
+}
+
+data class Device(val id: String, val name: String)
+
+/** What the PC says became of one request (docs/phone.md): [how] is done, asked, failed, stopped, nothing,
+ *  draft, unanswered, unknown, running or never. [began]: something may have been done. */
+data class Fate(val how: String, val began: Boolean?, val text: String, val steps: String) {
+    companion object {
+        fun from(o: JSONObject) = Fate(o.optString("how", "unknown"),
+            if (o.has("began") && !o.isNull("began")) o.optBoolean("began") else null,
+            o.optString("text"), o.optJSONArray("steps")?.toString().orEmpty())
+    }
+}
+
+/** A message from the PC. */
+sealed interface Incoming {
+    data class Hello(
+        val api: Int, val pc: String, val device: Device?, val inboxLast: Long, val state: AurenState,
+        val addrs: List<String> = emptyList(), val via: Map<String, String> = emptyMap(), val phones: Int = 0,
+    ) : Incoming
+    data class State(val state: AurenState) : Incoming
+    data class Reply(val id: String, val text: String, val at: Double) : Incoming
+    data class Inbox(val item: InboxItem) : Incoming
+    data class Ack(val id: String, val status: String, val duplicate: Boolean) : Incoming {
+        val ok get() = status == "ok" || status.startsWith("approved") || status.startsWith("dropped") ||
+            status.startsWith("heard") || status == "cancelled"
+        val busy get() = status == "busy"
+        /** The words a recording came to, once the PC has them. */
+        val heard get() = if (status.startsWith("heard: ")) status.removePrefix("heard: ") else null
+    }
+    /** How a request ended (protocol 2). It follows the reply, or "ended". */
+    data class Finished(val id: String, val fate: Fate) : Incoming
+    /** The recording is two minutes long: send it or drop it. */
+    data class Limit(val id: String, val text: String) : Incoming
+    /** The answer to [Outgoing.status], from this [run] of Auren. */
+    data class Status(val run: String, val requests: Map<String, Fate>) : Incoming
+    data class Busy(val id: String, val owner: String) : Incoming
+    /** The PC has no reply for this request and never will (it restarted, or the reply expired). */
+    data class Lost(val id: String) : Incoming
+    /** The request's turn ended without a reply (nothing was heard, or it was stopped). */
+    data class Ended(val id: String) : Incoming
+    data object Revoked : Incoming
+    data class Error(val id: String, val error: String) : Incoming
+    data class Pong(val id: String) : Incoming
+
+    companion object {
+        /** null for anything this version doesn't know (a newer PC may send more). */
+        fun parse(text: String): Incoming? {
+            val o = try { JSONObject(text) } catch (e: Exception) { return null }
+            return when (o.optString("type")) {
+                "hello" -> {
+                    val (addrs, via) = pcAddrs(o.optJSONArray("addrs"))
+                    Hello(
+                        o.optInt("api"), o.optString("pc"),
+                        o.optJSONObject("device")?.let { Device(it.optString("id"), it.optString("name")) },
+                        o.optLong("inboxLast"), AurenState.from(o.optJSONObject("state") ?: JSONObject()),
+                        addrs, via, o.optInt("phones"),
+                    )
+                }
+                "state" -> State(AurenState.from(o))
+                "reply" -> Reply(o.optString("id"), o.optString("text"), o.optDouble("at", 0.0))
+                "inbox" -> o.optJSONObject("item")?.let(InboxItem::from)?.let(::Inbox)
+                "ack" -> Ack(o.optString("id"), o.optString("status"), o.optBoolean("duplicate"))
+                "busy" -> Busy(o.optString("id"), o.optString("owner", "desk"))
+                "lost" -> Lost(o.optString("id"))
+                "ended" -> Ended(o.optString("id"))
+                "finished" -> Finished(o.optString("id"), Fate.from(o))
+                "limit" -> Limit(o.optString("id"), o.optString("text"))
+                "status" -> {
+                    val all = o.optJSONObject("requests") ?: JSONObject()
+                    Status(o.optString("run"), all.keys().asSequence().toList()
+                        .mapNotNull { id -> all.optJSONObject(id)?.let { id to Fate.from(it) } }.toMap())
+                }
+                "revoked" -> Revoked
+                "error" -> Error(o.optString("id"), o.optString("error"))
+                "pong" -> Pong(o.optString("id"))
+                else -> null
+            }
+        }
+    }
+}
+
+/**
+ * Messages to the PC. Requests with an id are acked; resending one the PC already took is harmless. An answer
+ * is never resent: it is only for the question it names, and only while connected.
+ */
+object Outgoing {
+    /** `approve` false: these words never answer an open question. Only the Yes button approves. */
+    fun ask(id: String, text: String) = obj("ask").put("id", id).put("text", text).put("approve", false).toString()
+    /** [hold]: the button is held or locked, so silence never sends it. */
+    fun talkStart(id: String, handsFree: Boolean, hold: Boolean) =
+        obj("talk.start").put("id", id).put("handsFree", handsFree).put("fresh", false).put("hold", hold)
+            .put("approve", false).toString()
+    /** [draft]: only write the words down; they come back as a draft. */
+    fun talkStop(draft: Boolean = false) = obj("talk.stop").apply { if (draft) put("draft", true) }.toString()
+    fun talkDiscard() = obj("talk.discard").toString()
+    /** Stop this [request], or what the "desk" [owner] runs, and nothing else. An older PC stops whatever runs. */
+    fun cancel(request: String = "", owner: String = "") = obj("cancel").apply {
+        if (request.isNotEmpty()) put("request", request)
+        if (owner.isNotEmpty()) put("owner", owner)
+    }.toString()
+    fun status(ids: List<String>) = obj("status").put("ids", JSONArray(ids)).toString()
+    fun answer(id: String, yes: Boolean, ask: String) = obj("answer").put("id", id).put("yes", yes).put("ask", ask).toString()
+    /** After a reconnect: the requests still waiting for a reply. Each gets it, or "lost". */
+    fun resume(ids: List<String>) = obj("resume").put("ids", org.json.JSONArray(ids)).toString()
+    fun sync(after: Long) = obj("sync").put("after", after).toString()
+    fun ping(id: String) = obj("ping").put("id", id).toString()
+    /** Speak in [name] from now on, on the PC and on this phone. Acked; the next state carries it. */
+    fun voiceSet(id: String, name: String) = obj("voice.set").put("id", id).put("name", name).toString()
+    /** Start a fresh conversation on the PC. Acked; the next state follows. */
+    fun forget(id: String) = obj("forget").put("id", id).toString()
+    /** [name] is brain, effort or codex-effort. Acked "ok" or "error: why"; the next state carries the value. */
+    fun setting(id: String, name: String, value: String) =
+        obj("setting").put("id", id).put("name", name).put("value", value).toString()
+
+    /** POST /v1/share. `data` is base64, for an image. */
+    fun share(id: String, kind: String, action: String, text: String, note: String, data: String? = null, mime: String? = null) =
+        JSONObject().put("id", id).put("kind", kind).put("action", action).put("text", text).put("note", note).apply {
+            if (data != null) { put("data", data); put("mime", mime ?: "image/png") }
+        }.toString()
+
+    private fun obj(type: String) = JSONObject().put("type", type)
+}
+
+private fun JSONObject.optNullString(key: String): String? =
+    if (!has(key) || isNull(key)) null else optString(key).ifEmpty { null }

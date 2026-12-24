@@ -115,6 +115,24 @@ def describe(tool: str, args: dict | None = None, speech: bool = False) -> tuple
     return phrase, tool in MOUSE_TOOLS
 
 
+# "Opening WhatsApp" once it's done: "Opened WhatsApp" (a phone shows finished steps this way).
+_DONE = {"Checking": "Checked", "Looking": "Looked", "Opening": "Opened", "Switching": "Switched", "Moving": "Moved",
+         "Going": "Went", "Closing": "Closed", "Taking": "Took", "Changing": "Changed", "Controlling": "Controlled",
+         "Sending": "Sent", "Setting": "Set", "Locking": "Locked", "Reading": "Read", "Asking": "Asked",
+         "Starting": "Started", "Running": "Ran", "Showing": "Showed", "Clicking": "Clicked", "Typing": "Typed",
+         "Scrolling": "Scrolled", "Listing": "Listed", "Messaging": "Messaged", "Dragging:": "Dragged:",
+         "Pressing": "Pressed", "Drafting": "Drafted", "Drawing": "Drew"}
+_DONE_WHOLE = {"Working": "Done", "Doing it": "Done", "Finding it on Spotify": "Looked on Spotify"}
+
+
+def did(doing: str) -> str:
+    """The words for a step that worked, from the words it had while it ran. Unknown ones stay as they are."""
+    if doing in _DONE_WHOLE:
+        return _DONE_WHOLE[doing]
+    first, _, rest = doing.partition(" ")
+    return f"{_DONE.get(first, first)} {rest}".strip()
+
+
 # The notice an action gets when the mascot isn't showing it (notice.py): screen control by what it uses,
 # anything else Auren does with the sparkles. None for quick reads (many, and nothing to see), for what
 # shows its own feedback (volume, brightness, notifications, the lock screen) and for screenshots, which
