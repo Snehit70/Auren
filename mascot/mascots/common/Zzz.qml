@@ -8,6 +8,9 @@ Item {
   required property Item m          // the mascot (a MascotBase)
   property color color: m.accent
 
+  property real since: 0
+  readonly property bool dozing: m.wSleep > 0.5
+  onDozingChanged: if (dozing && m.manualClock) since = m.t
   Repeater {
     model: 2
     Text {
@@ -21,13 +24,14 @@ Item {
       font.pixelSize: zz.m.u * (index ? 2.6 : 2)
       property int step: index * 6
       property real smooth: 0
-      readonly property real p: zz.m.sleepAnimation ? smooth : (step % 16) / 10
+      readonly property real p: zz.m.manualClock ? Math.max(0, (zz.m.t - zz.since - index * 1.4) % 5.2 / 2.6)
+                                : zz.m.sleepAnimation ? smooth : (step % 16) / 10
       x: p * 2.5 * zz.m.u
       y: -p * 4 * zz.m.u
       opacity: p <= 1 ? Math.sin(Math.PI * p) * zz.m.wSleep : 0
-      Timer { running: zed.visible && !zz.m.sleepAnimation; interval: 330; repeat: true; onTriggered: zed.step++ }
+      Timer { running: zed.visible && !zz.m.manualClock && !zz.m.sleepAnimation; interval: 330; repeat: true; onTriggered: zed.step++ }
       SequentialAnimation on smooth {
-        running: zed.visible && zz.m.sleepAnimation
+        running: zed.visible && !zz.m.manualClock && zz.m.sleepAnimation
         loops: Animation.Infinite
         PauseAnimation { duration: zed.index * 1400 }
         NumberAnimation { from: 0; to: 1; duration: 2600 }

@@ -15,7 +15,7 @@ KNOWN = re.findall(r'"(\w+)"', re.search(r"string neriVoice: (\[.*?\])", SHELL).
 
 def _clips():
     takes = {name: int(n) for name, n in re.findall(r"(\w+): (\d)", re.search(r"takes: \(\{(.*?)\}\)", CRIES).group(1))}
-    said = {clip for call in re.findall(r"say\((.*)", CRIES + SHELL) for clip in re.findall(r'"(\w+)"', call.split(")")[0])}
+    said = {clip for call in re.findall(r"say\((.*)", CRIES + SHELL) for clip in re.findall(r'"(\w+)"', call.split(",")[0].split(")")[0])}
     return sorted({c for c in said if c not in takes} | {f"{c}-{i}" for c, n in takes.items() for i in range(1, n + 1)})
 
 

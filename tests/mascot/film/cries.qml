@@ -23,7 +23,7 @@ Window {
     function clock() { return win.n / 30 }
     onBounce: { neri.happy = true; neri.jump(); win.smileEnd = win.n + 33 }
     onCry: (name) => {
-      console.log("clip", win.n, name, gain)
+      console.warn("clip", win.n, name, gain)
       begin(name)
     }
   }
@@ -76,7 +76,7 @@ Window {
     neri.wSleep = neri.ramp(510, 537, n)
     neri.t += 1 / 30
     var s = neri.s
-    console.log("pose", n, neri.mouthO.toFixed(3), neri.bodyY.toFixed(3), neri.flare.toFixed(3),
+    console.warn("pose", n, neri.mouthO.toFixed(3), neri.bodyY.toFixed(3), neri.flare.toFixed(3),
                 neri.light.toFixed(3), neri.bodyTilt.toFixed(2), (s.now - s.enter).toFixed(3))
     shot.grabToImage(function(r) {
       if (!r.saveToFile(out + "/" + String(n).padStart(4, "0") + ".jpg")) { Qt.exit(1); return }

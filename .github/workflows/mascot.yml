@@ -63,6 +63,7 @@ jobs:
         shell: bash
 
       - name: Measure real playback on a private PipeWire sink
+        if: success() || failure()
         shell: bash
         run: |
           export XDG_RUNTIME_DIR=$(mktemp -d)
@@ -115,12 +116,13 @@ jobs:
           set -eo pipefail
           for voice in mochi bubble pip; do
             mkdir -p "voices/$voice"
-            timeout 240 xvfb-run -a -s "-screen 0 1280x720x24" /usr/lib/qt6/bin/qml tests/mascot/film/cries.qml -- "$PWD/voices/$voice" "$voice" 2>&1 | tee "voices/$voice.txt" | grep -v 'pose '
+            timeout 240 xvfb-run -a -s "-screen 0 1280x720x24" /usr/lib/qt6/bin/qml tests/mascot/film/cries.qml -- "$PWD/voices/$voice" "$voice" 2>&1 | tee "voices/$voice.txt" | sed '/pose /d'
             python tests/mascot/film/mux.py "voices/$voice"
           done
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
           QSG_RHI_BACKEND: opengl
+          QT_LOGGING_RULES: "qml.*=true"
       - if: always()
         uses: actions/upload-artifact@v4
         with:

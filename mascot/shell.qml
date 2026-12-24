@@ -324,26 +324,27 @@ ShellRoot {
     property string clip: ""
     stderr: SplitParser {
       onRead: (line) => {
-        if (player === root.singer && player.clip && line.endsWith(" -> streaming")) {
+        if (player === root.singers[root.singer] && player.clip && line.endsWith(" -> streaming")) {
           cries.begin(player.clip)
           player.clip = ""
         }
       }
     }
-    onExited: if (player === root.singer) { root.singer = null; cries.finish() }
+    onExited: if (player === root.singers[root.singer]) cries.finish()
   }
-  Singer { id: first }
-  Singer { id: second }
-  property var singer: null
+  property int singer: 0
+  readonly property list<Process> singers: [Singer {}, Singer {}, Singer {}]
   function hush() {
-    var p = singer
-    singer = null
-    if (p) p.running = false
+    for (var i = 0; i < singers.length; i++) {
+      singers[i].clip = ""
+      singers[i].running = false
+    }
   }
   function sing(clip) {
-    var p = singer === first ? second : first
+    // A cancelled player can still be closing when another cry starts.
     hush()
-    singer = p
+    singer = (singer + 1) % singers.length
+    var p = singers[singer]
     p.clip = clip
     p.command = ["pw-play", "--verbose", "--media-role=Notification", "--latency=12ms",
                  "--volume=" + (prefs.neriVolume * prefs.neriVolume * cries.gain).toFixed(3),
