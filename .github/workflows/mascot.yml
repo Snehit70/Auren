@@ -62,6 +62,31 @@ jobs:
           timeout 180 python tests/mascot/cries_live.py || { tail -20 sway.log; exit 1; }
         shell: bash
 
+  panel:                                   # the bar panel in Omarchy's own shell: the voice switch works
+    if: github.repository == 'Snehit70/Auren'
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    timeout-minutes: 15
+    steps:
+      - run: pacman -Syu --noconfirm --needed git quickshell qt6-wayland qt6-5compat qt6-multimedia sway mesa jq grim wtype inotify-tools procps-ng ttf-jetbrains-mono-nerd
+      - run: setcap -r /usr/bin/sway
+      - uses: actions/checkout@v4
+      - run: |
+          git clone -q --depth 1 -b v4.6.1 https://github.com/omacom/omarchy /opt/omarchy
+          export XDG_RUNTIME_DIR=$(mktemp -d)
+          echo "output * resolution 1920x1080" > sway.conf
+          WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway -c sway.conf > sway.log 2>&1 &
+          for i in $(seq 50); do ls "$XDG_RUNTIME_DIR"/wayland-? 2>/dev/null && break; sleep 0.2; done
+          ls "$XDG_RUNTIME_DIR"/wayland-? || { cat sway.log; exit 1; }
+          export WAYLAND_DISPLAY=$(basename "$(ls "$XDG_RUNTIME_DIR"/wayland-? | head -1)")
+          OMARCHY_PATH=/opt/omarchy timeout 180 bash tests/mascot/panel_live.sh "$PWD/panel"
+        shell: bash
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: panel
+          path: panel
+
   film:
     if: github.repository == 'Snehit70/Auren'
     runs-on: ubuntu-latest
