@@ -1,0 +1,9 @@
+node_modules/
+.expo/
+/android/
+/ios/
+dist/
+*.apk
+*.keystore
+modules/auren/android/build/
+modules/auren/android/src/main/jniLibs/
