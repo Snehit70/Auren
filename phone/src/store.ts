@@ -195,9 +195,10 @@ export function write(draft: string) {
 function unpark() {
   const s = get();
   if (s.ask || s.draft || !s.aside) return;
-  set({ aside: '' });
-  keep('aside', '');
   write(s.aside);
+  keep('draft', s.aside);
+  keep('aside', '');
+  set({ aside: '' });
 }
 export const setLook = (look: Look) => { set({ look }); keep('look', look); };
 export const setAppearance = (appearance: Appearance) => { set({ appearance }); keep('appearance', appearance); };
