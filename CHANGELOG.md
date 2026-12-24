@@ -8,6 +8,9 @@
   are her hands. She types, clicks, cups an ear, talks with her hands and falls asleep under her bell. Drag her
   and she stretches from where you hold her, then wobbles back. Pick her on the panel's Mascot page (or in
   Settings on the Mac); with "Voice follows mascot" on, she speaks with Everly.
+- **Your mascot dances.** Say "dance" (or `auren-ctl dance`, or Dance on the panel's Mascot page) and it takes the
+  screen for twenty seconds, then goes back to its place. Neri has a routine of her own: arms overhead, disco, a
+  turn over the top, a big jump and a wink. Click it, or ask Auren something, and it stops.
 
 ## 0.1.15
 
