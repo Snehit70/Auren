@@ -3,7 +3,7 @@ name: mascot
 # Tests the mascot on a branch, and films its dance (the pictures and the video are kept with the run).
 on:
   push:
-    branches: [feat/neri-dance, feat/neri-voice]
+    branches: [feat/neri-dance, feat/neri-voice, feat/dance-again]
 permissions:
   contents: read
 concurrency:

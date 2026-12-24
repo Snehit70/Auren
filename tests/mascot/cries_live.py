@@ -112,6 +112,26 @@ try:
     expect("a dance", "pip/giggle")
     ipc("reset")
     time.sleep(1.5)
+    def giggles():                                     # one as each dance starts
+        return sum(line.endswith("giggle.flac") for line in lines())
+
+    before = giggles()
+    state("idle", dance=time.time())                   # as the daemon asks, and again before that one is over
+    time.sleep(8)
+    state("idle", dance=time.time())
+    time.sleep(1)
+    one, end = giggles() - before, time.time() + 40
+    while giggles() < before + 2 and time.time() < end:
+        time.sleep(0.2)
+    two = giggles() - before
+    state("idle", dance=time.time())                   # and once more, but then it is stopped: nothing is left to start
+    time.sleep(1)
+    ipc("reset")
+    time.sleep(3)
+    print("dances:", one, two, giggles() - before, ipc("state"))
+    if (one, two, giggles() - before) != (1, 2, 2) or '"dancing":false' not in ipc("state"):
+        failures.append("another dance")
+    seen = len(lines())
     put(prefs, {"mascot": "neri", "neriVoice": "off"})
     time.sleep(0.5)
     ipc("poke")
