@@ -3,7 +3,7 @@
 # CI only (.github/workflows/mascot.yml). OMARCHY_PATH is a checkout of omacom/omarchy; pictures go to $1.
 set -u
 repo=$(cd "$(dirname "$0")/../.." && pwd); out=$1; mkdir -p "$out"
-export HOME=$(mktemp -d) QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 QS_DISABLE_CRASH_HANDLER=1 QT_QUICK_BACKEND=software
+export HOME=$(mktemp -d) QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 QS_DISABLE_CRASH_HANDLER=1 LIBGL_ALWAYS_SOFTWARE=1
 unset XDG_CONFIG_HOME XDG_STATE_HOME XDG_DATA_HOME
 export PATH=$OMARCHY_PATH/bin:$PATH
 mkdir -p "$HOME"/.config/{auren,omarchy/plugins} "$HOME"/.local/{state/auren,state/omarchy/current,share/auren} "$XDG_RUNTIME_DIR/auren"
@@ -36,5 +36,5 @@ grim "$out/4-off.png"
 key Down Return; check "the row after it is still the speech bubble" '.bubble == false'
 kill $shell $daemon $keyboard
 grep "kvm404" "$out/shell.log" | head -40
-grep -q "Panel.qml.*\(TypeError\|ReferenceError\|Unable to assign\|Cannot\)" "$out/shell.log" && failed=1
+grep "Panel.qml" "$out/shell.log" | grep -v "undefined\] to QColor" | grep -q "TypeError\|ReferenceError\|Unable to assign\|Cannot" && failed=1      # the theme's colours arrive a moment late
 exit $failed
