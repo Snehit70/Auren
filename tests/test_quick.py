@@ -604,11 +604,21 @@ def test_the_brain_can_make_it_dance_however_it_is_asked(tmp_path, desk, monkeyp
     monkeypatch.setattr(daemon.notice, "mascot_on_screen", lambda: on_screen)
 
     async def scenario(d):
+        d.tools.dance = d._ask_dance                                # as Daemon.__init__ does
         assert "dance" in d.tools.offered()
         d.told = "".join(map(str, d.tools.call(SESSION, "dance", {})))
 
     d = _run(tmp_path, scenario)
     assert bool(d._dance) == on_screen and d.told.startswith("error:") != on_screen
+
+
+def test_the_daemon_gives_its_brain_the_dance(monkeypatch):
+    monkeypatch.setattr(daemon, "Profile", lambda: None)
+    monkeypatch.setattr(daemon, "vocabulary", lambda profile: [])
+    monkeypatch.setattr(daemon.notice, "mascot_on_screen", lambda: True)
+    d = daemon.Daemon(speak=False)
+    d.tools.call(SESSION, "dance", {})
+    assert "dance" in d.tools.offered() and d._dance
 
 
 def test_without_a_daemon_no_dance_is_offered(tmp_path):
