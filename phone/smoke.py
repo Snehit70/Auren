@@ -1,7 +1,7 @@
-"""Open every state in the demo gallery on an emulator, in both looks and both themes, and keep a picture of each.
+"""Open every state in the demo gallery on an emulator, in one look and theme, and keep a picture of each.
 
-    python3 phone/smoke.py out/            all of them
-    python3 phone/smoke.py out/ idle ask   only these
+    python3 phone/smoke.py out/ companion dark            all of them
+    python3 phone/smoke.py out/ simple light idle ask     only these
 
 It fails when the app stops, or when a page couldn't be drawn. Only a preview build has the gallery (src/demo.ts).
 """
@@ -32,32 +32,27 @@ def shoot(path: pathlib.Path) -> None:
 
 
 def main() -> int:
-    out = pathlib.Path(sys.argv[1])
-    names = sys.argv[2:] or scenes()
+    out, look, theme = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3]
     for flag in ("window_animation_scale", "transition_animation_scale"):
         adb("shell", "settings", "put", "global", flag, "0")
     adb("logcat", "-c")
     adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
-    time.sleep(8)
+    time.sleep(6)
     shoot(out / "first-run.png")
     bad = []
-    for look in ("companion", "simple"):
-        for theme in ("dark", "light"):
-            for name in names:
-                since = adb("shell", "date", "+%m-%d_%H:%M:%S.000").strip().replace("_", " ")
-                url = f"auren://demo/{name}?look={look}\\&theme={theme}"
-                adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", url, APP)
-                if name == "share":
-                    adb("shell", "am", "start", "-W", "-n", f"{APP}/app.auren.core.ShareActivity",
-                        "-a", "android.intent.action.SEND", "-t", "text/plain", "--es", "android.intent.extra.TEXT", "Hello")
-                time.sleep(1.6)
-                shoot(out / f"{look}-{theme}" / f"{name}.png")
-                log = [x for x in adb("logcat", "-d", "-T", since).splitlines() if BROKEN.search(x)]
-                if log or not adb("shell", "pidof", APP).strip():
-                    bad.append(f"{look} {theme} {name}: {log[0] if log else 'the app stopped'}")
-                    print(*log[:12], sep="\n")
-                if name == "share":
-                    adb("shell", "input", "keyevent", "BACK")
+    for name in sys.argv[4:] or scenes():
+        since = adb("shell", "date", "+%m-%d_%H:%M:%S.000").strip().replace("_", " ")
+        url = f"auren://demo/{name}?look={look}\\&theme={theme}"
+        adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", url, APP)
+        if name == "share":
+            adb("shell", "am", "start", "-W", "-n", f"{APP}/app.auren.core.ShareActivity",
+                "-a", "android.intent.action.SEND", "-t", "text/plain", "--es", "android.intent.extra.TEXT", "Hello")
+        time.sleep(1)
+        shoot(out / f"{name}.png")
+        log = [x for x in adb("logcat", "-d", "-T", since).splitlines() if BROKEN.search(x)]
+        if log or not adb("shell", "pidof", APP).strip():
+            bad.append(f"{name}: {log[0] if log else 'the app stopped'}")
+            print(*log[:12], sep="\n")
     (out / "logcat.txt").write_text(adb("logcat", "-d"))
     print("\n".join(bad) or "every scene was drawn")
     return 1 if bad else 0

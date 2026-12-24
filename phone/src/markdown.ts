@@ -84,9 +84,12 @@ export function blocks(source: string): Block[] {
     const runs = inline(text.slice(skip), at + skip);
     const last = out.at(-1);
     if (quote && last?.kind === 'quote' && open === last) last.runs.push({ text: '\n', at: at - 1 }, ...runs);
-    else if (quote) out.push(open = { kind: 'quote', runs });
-    else if (open) open.runs.push({ text: '\n', at: at - 1 }, ...runs);
-    else out.push(open = { kind: 'text', runs });
+    else if (open && !quote) open.runs.push({ text: '\n', at: at - 1 }, ...runs);
+    else {
+      const b = { kind: quote ? 'quote' as const : 'text' as const, runs };
+      out.push(b);
+      open = b;
+    }
   }
   return out;
 }

@@ -12,7 +12,7 @@ import { Plain, T, useColors, useRoom } from './theme';
 import type { TProps } from './theme';
 
 /** Something to press, at least 48 dp, that dips a little under the finger and shows a ring for a keyboard. */
-export function Press({ children, style, label, on, off, role = 'button', slop, ...rest }: Omit<PressableProps, 'children' | 'style'> & {
+export function Press({ children, style, label, on, off, role = 'button', slop, ...rest }: Omit<PressableProps, 'children' | 'style' | 'role'> & {
   children: ReactNode; style?: StyleProp<ViewStyle>; label?: string; on?: boolean; off?: boolean; role?: PressableProps['accessibilityRole']; slop?: number;
 }) {
   const c = useColors();
