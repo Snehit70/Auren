@@ -1047,7 +1047,7 @@ def browser_type(target: str, text: str, submit: bool = False) -> str:
                          message=_message(text, f["label"], here, "by pressing Enter"), same=_same_chat(here), page=here,
                          full={"question": f"Type this into “{f['label'] or 'the field'}” and press Enter? "
                                            "That could send or post it.",
-                               "text": text, "app": here["title"] or here["url"]})
+                               "text": text, "app": here.get("title") or here["url"]})
     # A search box submits straight away: still the field that was looked at (abu checks its name).
     out = _web(_run(web.browser_type, target, text, submit, None, {"name": f["label"]} if submit else None))
     if not out.startswith("error:"):

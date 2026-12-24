@@ -1256,7 +1256,8 @@ class Daemon:
                 reply += " I had already started, so check what got done first."
             log.error("brain error: %s", e)
         else:
-            self._ended(turn, "asked" if self.tools.answerable(SESSION) else "done")
+            self._ended(turn, "stopped" if self.tools.cancelled(SESSION) else      # Stop came as it was finishing
+                        "asked" if self.tools.answerable(SESSION) else "done")
         think_s = time.perf_counter() - t0
         if brain_text is None:                    # what the user asked, if this reply asked them something
             self._request = text if self.tools.batch(SESSION) else ""

@@ -103,7 +103,8 @@ class OutcomesTest {
     @Test
     fun `steps before and after a question make one list`() {
         val all = Outcomes.joinSteps("""[{"tool":"a","at":1},{"tool":"b","at":2}]""", """[{"tool":"b","at":2},{"tool":"c","at":3}]""")
-        assertEquals("""[{"tool":"a","at":1},{"tool":"b","at":2},{"tool":"c","at":3}]""", all)
+        val rows = org.json.JSONArray(all)
+        assertEquals("a1 b2 c3", (0 until rows.length()).joinToString(" ") { rows.getJSONObject(it).run { getString("tool") + getInt("at") } })
         assertEquals("""[{"at":1}]""", Outcomes.joinSteps("", """[{"at":1}]"""))
     }
 
