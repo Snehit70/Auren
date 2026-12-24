@@ -48,9 +48,9 @@ import os
 import re
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
-from . import notice, quick
+from . import notice, phone_feed, quick
 from .brain import Brain, BrainError, Interrupted
 from .config import LOCK, MAC, RUNTIME_DIR, SOCKET, STATE_DIR, STATE_FILE, TOOLS_SOCKET
 from .ears import Listening, vocabulary
@@ -63,7 +63,7 @@ from .settings import BY_FLAT as SETTING_KEYS
 from .settings import HERDR_USES
 from .settings import load as load_settings
 from .settings import save as save_settings
-from .tools import Outcome, Runtime
+from .tools import TOOLS, Outcome, Runtime
 from .voice import TUNING, VOICES, tuning
 
 SESSION = "daemon"          # the daemon's tool session (an `auren chat` has its own)
@@ -71,6 +71,7 @@ log = logging.getLogger("auren")
 MIN_HOLD = 0.35          # shorter key taps are ignored
 OVERTAKEN = 0.25         # a `start` this soon after an unmatched `stop` is the same key press, arriving late
 MAX_LISTEN = 120         # seconds; listening stops by itself (the speech service bills per second)
+KEEP_LIMIT = 60          # seconds a phone's recording that reached MAX_LISTEN waits for "send it"
 # When the user stops talking (no new words; see ears.Listening.quiet_seconds). With auto-send off, it reminds
 # them to press the key, then sends by itself; nothing said at all ends the listen the same way.
 REMIND_AFTER = 3         # seconds without new words: "Press Super+A to send"
@@ -101,6 +102,13 @@ class Turn:
     id: str = ""                # the phone's request id
     device: str = ""            # the phone's device id
     open: bool = True           # until the answer ends (or nothing was heard, or it was cancelled)
+    # From an app that speaks protocol 2 (docs/phone.md):
+    approves: bool = True       # may its words answer an open question? The new app's never do: only its Yes button
+    hold: bool = False          # the user is holding Talk: a pause is thinking, and the time limit asks before sending
+    how: str = ""               # how it ended: done, asked, failed, stopped, nothing, draft, unanswered ("" not known)
+    began: bool = False         # it had started to change something (so asking again could do it twice)
+    text: str = ""              # what was heard but not sent (draft, unanswered)
+    steps: list[dict] = field(default_factory=list)     # what it did (phone_feed.Steps)
 
 
 class Daemon:
@@ -126,12 +134,19 @@ class Daemon:
     _let_go = float("-inf")                 # when `stop` last found nothing to send
     _stops = 0                              # Stops so far: one drops a reply that is waiting for the talk key
 
+    # What phones are told beyond state.json (phone_state, docs/phone.md)
+    _trail: phone_feed.Steps | None = None  # the running request's steps, kept until the next one starts
+    _kept: tuple[Turn, str, float] | None = None   # a phone's recording that reached MAX_LISTEN: sent only if it says so
+    _asked: tuple[str, float] | None = None # the open question phones were last told of, and when it runs out
+    _last_ask: dict | None = None           # how the last question ended: {ask, how, by, device, at, action, why}
+
     def __init__(self, speak: bool = True):
         self.settings = load_settings()
         self.profile = Profile()
         self.tools = Runtime(TOOLS_SOCKET)           # serving from serve() on
         s = self.settings
         self.tools.level = s["safety"]
+        self.tools.ended = self._step_ended
         self.brain = Brain(self.tools, SESSION, mode=s["brain"], effort=s["effort"], claude_model=s["brain.claude_model"],
                            codex_model=s["brain.codex_model"], codex_effort=s["brain.codex_effort"])
         self._keys_lock = threading.Lock()            # macOS: one talk-key tap at a time (_listen_for_keys)
@@ -233,6 +248,65 @@ class Daemon:
 
     def _phone_turn(self) -> bool:
         return self._origin() == "phone"
+
+    # --- what a phone is told beyond state.json ----------------------------------------------------------
+
+    def phone_state(self) -> dict:
+        """Protocol 2's part of the state: which phone's request this is, its steps, the open question whole, how
+        the last one ended, and the mascot. All of it is what is true now, so a phone that reconnects misses nothing."""
+        out: dict = {"now": time.time(), "run": phone_feed.RUN, "proto": phone_feed.PROTO, "mascot": phone_feed.mascot()}
+        if turn := next((t for t in self._live() if t.origin == "phone"), None):
+            out.update(request=turn.id, device=turn.device)
+        busy = bool(self._working) or self.state in ("thinking", "working")
+        if self._trail and busy:            # once it has ended, they go with how it ended (Hub.closed)
+            out["steps"] = self._trail.rows
+        batch = self.tools.confirmations.batch(SESSION)
+        self._watch_question(batch)
+        if batch and not busy:              # while a request runs, it may be the one being asked or acted on
+            out["asking"] = phone_feed.asking(ask_id(batch), [p for _, p in batch], self.tools.level)
+        if self._last_ask:
+            out["lastAsk"] = self._last_ask
+        return out
+
+    def _watch_question(self, batch: list) -> None:
+        """Notice that the question phones were shown is gone though nobody answered it: its time ran out, or
+        something took it away (a fresh conversation, a new approval level)."""
+        now = (ask_id(batch), min(p.at for _, p in batch) + TOKEN_TTL) if batch else None
+        was, self._asked = self._asked, now
+        if was and (now is None or now[0] != was[0]) and (self._last_ask or {}).get("ask") != was[0]:
+            self._last_ask = {"ask": was[0], "how": "late" if time.time() >= was[1] else "gone", "at": time.time()}
+        if now and (was is None or was[0] != now[0]) and self.loop:      # nothing else happens when time runs out
+            self.loop.call_later(max(0.0, now[1] - time.time()) + 0.2, self._phone_changed)
+
+    def _phone_changed(self) -> None:
+        if self.phone:
+            self.phone.state_changed()
+
+    def _step(self, tool: str, doing: str) -> None:
+        if self._trail:
+            self._trail.begin(tool, doing)
+
+    def _step_ended(self, sid: str, tool: str, how: str) -> None:
+        """(From a worker.) The tool runtime finished a call."""
+        def tell() -> None:
+            if self._trail:
+                self._trail.end(tool, how)
+                self._phone_changed()
+        if sid == SESSION and self.loop:
+            with contextlib.suppress(RuntimeError):         # the loop is closing
+                self.loop.call_soon_threadsafe(tell)
+
+    def _start_trail(self, turn: Turn | None) -> None:
+        self._trail = phone_feed.Steps()
+        self.tools.asked_by(SESSION, (turn.device, turn.id) if turn and turn.origin == "phone" else None)
+
+    def _ended(self, turn: Turn | None, how: str) -> None:
+        """How the request went, for the phone that asked (Hub.closed tells it when the turn closes)."""
+        if self._trail:
+            self._trail.over(how)
+        if turn:
+            turn.how, turn.began = how, self.tools.began(SESSION)
+            turn.steps = self._trail.rows if self._trail else []
 
     def _show(self, *args, **kwargs) -> None:
         if not self._phone_turn():           # the user is at the phone: nothing pops up on the PC
@@ -504,20 +578,87 @@ class Daemon:
     async def phone_talk(self, turn: Turn, audio: asyncio.Queue, hands_free: bool = False, fresh: bool = False) -> str:
         if self.listening or self.state in ("thinking", "working") or self._second_start(turn) or not self.admit(turn):
             return "busy"
-        out = await self.press(fresh, hands_free, turn=turn, audio=audio)
+        out = await self.press(fresh, hands_free, turn=turn, audio=audio, hold=turn.hold)
         return "ok" if out == "listening" else out
 
     def _hears(self, device: str) -> bool:
         h = self._hearing
         return bool(h and h.open and h.origin == "phone" and h.device == device)
 
-    async def phone_talk_stop(self, device: str) -> str:
+    async def phone_talk_stop(self, device: str, draft: bool = False) -> str:
+        """The phone ends its recording: it's sent, or (draft) only turned into text for the phone."""
+        if self._kept and self._kept[0].device == device:       # it reached the limit, and the user says send it
+            (turn, text, heard_in), self._kept = self._kept, None
+            if draft:
+                self._not_sent(turn, "draft", text)
+                self._after_listen()
+            else:
+                asyncio.create_task(self.respond(text, source="phone-voice", heard_s=heard_in, turn=turn))
+            return "heard: " + text
+        for turn in self._finishing.values():                   # the limit came first: this is the "send it"
+            if turn.hold and turn.device == device:
+                turn.hold = False
+                return "ok"
         if not self.listening or not self._hears(device):       # only the phone that started it ends it
             return "not listening"
-        return await self.release()
+        return await self.release(draft=draft)
+
+    async def phone_talk_discard(self, device: str) -> str:
+        """The phone threw its recording away: nothing is sent. Unlike Stop, whatever else runs goes on."""
+        session, turn = self.listening, self._hearing
+        finishing = [s for s, t in self._finishing.items() if t.origin == "phone" and t.device == device]
+        if session and turn and self._hears(device):
+            self.listening = None
+            self.level.set(0)
+            await session.cancel()
+            self._not_sent(turn, "nothing")
+        elif self._kept and self._kept[0].device == device:
+            self._drop_kept()
+        elif finishing:                       # its release() is waiting for the words: it sees they aren't wanted
+            for turn in [self._finishing[s] for s in finishing]:
+                turn.how = "nothing"
+            self._finishing = {s: t for s, t in self._finishing.items() if s not in finishing}
+        else:
+            return "not listening"
+        self._after_listen()
+        return "discarded"
+
+    def _not_sent(self, turn: Turn, how: str, text: str = "") -> None:
+        turn.how, turn.text = how, text
+        self._close(turn)
+
+    def _keep(self, turn: Turn, text: str, heard_in: float) -> None:
+        """A phone's recording reached MAX_LISTEN while the user was still talking: they're asked before it goes."""
+        self._kept = kept = (turn, text, heard_in)
+        if self.phone:
+            self.phone.limit(turn, text)
+
+        def give_up() -> None:
+            if self._kept is kept:
+                self._drop_kept()
+                self._after_listen()
+        self.loop.call_later(KEEP_LIMIT, give_up)
+
+    def _drop_kept(self) -> None:
+        if self._kept:
+            (turn, _, _), self._kept = self._kept, None
+            self._not_sent(turn, "nothing")
+
+    def _after_listen(self) -> None:
+        """A phone's recording ended without being sent: show what was there before it."""
+        if self.listening:
+            return
+        if self._working:
+            state, detail, extra = self._working
+            self.set_state(state, detail, **extra)
+        else:
+            self.idle("cancelled")
 
     async def phone_gone(self, device: str) -> None:
         """A phone disconnected: a listen it was feeding can't go on (nor the transcript it was waiting for)."""
+        if self._kept and self._kept[0].device == device:
+            self._drop_kept()
+            self._after_listen()
         finishing = any(t.origin == "phone" and t.device == device for t in self._finishing.values())
         if (self.listening and self._hears(device)) or finishing:
             await self.cancel()
@@ -701,6 +842,9 @@ class Daemon:
             what = "" if session.hold else after_quiet(quiet, heard, self.autosend, self.autosend_after)
             if session.held_seconds >= MAX_LISTEN:
                 log.info("listening stopped after %ss", MAX_LISTEN)
+                if session.hold and self._phone_turn():      # still talking: the phone asks before it goes
+                    await self.release(limit=True)
+                    return
                 what = "send"
             elif session.error and session.held_seconds >= MIN_HOLD:    # the mic or the service failed: say so now
                 log.info("listening stopped: %s", session.error)
@@ -768,14 +912,16 @@ class Daemon:
             self._history({"at": time.time(), "source": "forget", "transcript": "", "reply": "(fresh conversation)",
                            "tools": [], "brain": self._brain_name()})
 
-    async def release(self) -> str:
-        result = await self._release()
+    async def release(self, limit: bool = False, draft: bool = False) -> str:
+        result = await self._release(limit, draft)
         if self._working and not self.listening:      # that listen covered a request that is still working
             state, detail, extra = self._working
             self.set_state(state, detail, **extra)
         return result
 
-    async def _release(self) -> str:
+    async def _release(self, limit: bool = False, draft: bool = False) -> str:
+        """End the listen and send its words. limit, draft (a phone's): keep them until the phone says to send
+        them, or only give them back to it."""
         session, self.listening = self.listening, None
         if session is None:
             return "not listening"
@@ -783,7 +929,7 @@ class Daemon:
         self.level.set(0)
         if session.held_seconds < MIN_HOLD:
             await session.cancel()
-            self._close(turn)
+            self._not_sent(turn, "nothing")
             self.set_state("idle", "key tap ignored")
             return "too short"
         t = time.perf_counter()
@@ -794,7 +940,7 @@ class Daemon:
             stopped = session not in self._finishing
             self._finishing = {s: t for s, t in self._finishing.items() if s is not session}
         if stopped:                          # Stop came while the transcript was coming: nothing is sent
-            self._close(turn)
+            self._not_sent(turn, turn.how or "stopped")
             return "cancelled"
         heard_in = time.perf_counter() - t
         if session.error and (not text or session.cut_short):
@@ -803,28 +949,38 @@ class Daemon:
             self._notify("Auren couldn't hear you", session.error, "error", always=bool(self.listening))
             if not self.listening:               # a newer listen keeps the state
                 self.set_state("error", session.error)
+            turn.how = "failed"
             # After the state goes out: a phone takes the reason from it, not from its turn ending.
             asyncio.get_running_loop().call_soon(self._close, turn)
             return "error"
         if not text:
             self._show("Didn't catch that", "unheard")
-            self._close(turn)
+            self._not_sent(turn, "nothing")
             self.set_state("idle", "heard nothing")
             return "heard nothing"
         log.info("heard (%.2fs after release): %s", heard_in, text)
+        if limit and turn.hold:              # not if the user let go meanwhile
+            self._keep(turn, text, heard_in)
+            return "limit"
+        if draft:
+            self._not_sent(turn, "draft", text)
+            self._after_listen()
+            return "heard: " + text
         source = "phone-voice" if turn.origin == "phone" else "voice"
         asyncio.create_task(self.respond(text, source=source, heard_s=heard_in, turn=turn))
         return "heard: " + text
 
     async def cancel(self) -> None:
         self._stops += 1
+        self._drop_kept()
         if self.listening or self._finishing:
             # The turn is the one heard now: a newer press while this awaits isn't this Stop's to close.
             session, hearing = self.listening, self._hearing
             self.listening, self._finishing = None, {}
             if session:
                 await session.cancel()
-            if hearing:
+            if hearing and hearing.open:
+                hearing.how = hearing.how or "stopped"
                 self._close(hearing)            # an answer in progress closes its own turn when it ends
         self.level.set(0)
         if self.state in ("thinking", "working") or self._working:     # an answer in progress: stop brain and tools
@@ -864,13 +1020,19 @@ class Daemon:
         try:
             if source != "phone-share" and FORGET.match(text):
                 await self.forget(turn=turn)
+                turn.how = "done"
                 return
             async with self.busy:                          # one request at a time; later ones wait
                 # A plain yes or no to what it just asked is read here, not by the brain: the user's own words
                 # are the proof, and nothing waits for a model to turn them into a tool call. Something shared
                 # from the phone isn't their words: it never answers a question, whatever it says.
+                # Nor do an app's words when it says so (approve: false): it shows the question and its buttons.
                 if source != "phone-share" and self.tools.answerable(SESSION) and (answer := parse_answer(text)):
-                    await self._answer(answer == "yes", source, text, heard_s, turn=turn)
+                    if turn.approves:
+                        await self._answer(answer == "yes", source, text, heard_s, turn=turn)
+                    else:
+                        turn.how, turn.text = "unanswered", text
+                        self.idle()
                 elif source != "phone-share" and (fast := quick.match(text)):
                     await self._quick(fast, text, source, heard_s, turn)
                 else:
@@ -898,9 +1060,13 @@ class Daemon:
 
     async def _answer(self, yes: bool, source: str, text: str = "", heard_s: float | None = None,
                       tokens: set[str] | None = None, turn: Turn | None = None) -> None:
-        batch = [p for t, p in self.tools.confirmations.batch(SESSION) if tokens is None or t in tokens]
+        waiting = self.tools.confirmations.batch(SESSION)
+        batch = [p for t, p in waiting if tokens is None or t in tokens]
         if not batch:
             return
+        ended = self._last_ask = {"ask": ask_id(waiting), "how": "yes" if yes else "no", "at": time.time(),
+                                  "by": turn.origin if turn else "desk", "device": turn.device if turn else ""}
+        self._start_trail(turn)
         said = text or ("yes" if yes else "no")
         t0 = time.perf_counter()
         # The user's answer is a message, which is what lets the tokens run; it goes on with the task, so what an
@@ -912,15 +1078,23 @@ class Daemon:
             self._earlier += (f"You asked {'; '.join(repr(q) for q in asked)} and the user said no, so none of it was done.",)
             await self._finish_answer(said, source, heard_s, t0, "Okay, I won't.", [], turn)
             return
+        self._step("confirm_action", "Doing it")
         self.set_state("working", "Doing it", transcript=said)
         self._show("Doing it", "auren", always=True)
         outcomes = await self._work(("working", "Doing it", {"transcript": said}),
                                     self.tools.answer, SESSION, True, tokens)
         if self.tools.cancelled(SESSION):             # stopped meanwhile: what was running finished, nothing more
+            self._ended(turn, "stopped")
             self._earlier += ("The user said yes and then stopped you; some of it may have run.",)
             self._history({"at": time.time(), "source": source, "transcript": said, "reply": "(cancelled)",
                            "tools": ["confirm_action"], "heard_s": heard_s, "brain": "none"})
             return
+        bad = next((o for o in outcomes if not o.ok), None)
+        if bad:                                       # every phone hears it with the question it was for
+            why = bad.result.removeprefix("error: ").splitlines()
+            self._last_ask = ended = {**ended, "action": "failed", "why": (why[0] if why else "")[:300]}
+        if self._trail:
+            self._trail.end("confirm_action", "failed" if bad else "done")
         if outcomes and all(o.ok and o.say for o in outcomes) and self._request and not COMPOUND.search(self._request):
             self._earlier += (f"You asked {'; '.join(repr(q) for q in asked)}, the user said yes and it was done.",)
             await self._finish_answer(said, source, heard_s, t0, " ".join(o.say for o in outcomes), ["confirm_action"],
@@ -928,25 +1102,29 @@ class Daemon:
             return
         # Anything else: the brain sees what happened, so it can go on with the task or say how it went.
         await self._think(said, source, heard_s, brain_text=_followup(outcomes, len(batch)), same_task=True,
-                          already=["confirm_action"], turn=turn)
+                          already=["confirm_action"], turn=turn, trail=self._trail)
 
     async def _quick(self, fast: quick.Quick, text: str, source: str, heard_s: float | None, turn: Turn) -> None:
         """An exact command (quick.match) is done here, without the brain. If it can't be done, the brain gets the
         request as if this never ran (and says nothing of it)."""
         t0 = time.perf_counter()
         # counted once: the brain's turn below doesn't count it again
-        self.tools.new_turn(SESSION, said=text, phone=turn.origin == "phone")
+        self.tools.new_turn(SESSION, said=text, own_words=turn.approves, phone=turn.origin == "phone")
         doing, _ = describe(fast.tool, fast.args)
+        self._start_trail(turn)
+        self._step(fast.tool, doing)
         self.set_state("working", doing, tool=fast.tool, transcript=text)
         if kind := notice_kind(fast.tool):
             self._show(doing, kind, always=True)
         result = await self._work(("working", doing, {"tool": fast.tool, "transcript": text}), self._run_quick, fast)
         if self.tools.cancelled(SESSION):                   # stopped meanwhile: what was running finished, nothing more
+            self._ended(turn, "stopped")
             self._earlier += (f"The user said {text!r} and then stopped you; it may have been done.",)
             self._history({"at": time.time(), "source": source, "transcript": text, "reply": "(cancelled)",
                            "tools": [fast.tool], "heard_s": heard_s, "brain": "none", **self._steps()})
             return
         if result is None:                                  # mute or unmute, and it already is
+            self._start_trail(turn)                         # no step: nothing was done
             state = "muted" if fast.muted else "unmuted"
             reply = f"It's already {state}."
             self._earlier += (f"The user said {text!r}; the sound was already {state}, so nothing was done.",)
@@ -986,20 +1164,26 @@ class Daemon:
                              tools: list[str], turn: Turn | None = None) -> None:
         log.info("answered %r without the brain (%.2fs): %s", said, time.perf_counter() - t0, reply)
         self.tools.replied(SESSION, reply)
+        self._ended(turn, "done")
         self._history({"at": time.time(), "source": source, "transcript": said, "reply": reply, "tools": tools,
                        "heard_s": heard_s, "think_s": round(time.perf_counter() - t0, 2), "brain": "none",
                        **self._steps()})
         await self._say(reply, turn)
 
     async def _think(self, text: str, source: str, heard_s: float | None = None, brain_text: str | None = None,
-                     same_task: bool = False, already: list[str] | None = None, turn: Turn | None = None) -> None:
-        """Ask the brain (the lock is held). text: what the user said; brain_text: what the brain gets, if not that."""
+                     same_task: bool = False, already: list[str] | None = None, turn: Turn | None = None,
+                     trail: phone_feed.Steps | None = None) -> None:
+        """Ask the brain (the lock is held). text: what the user said; brain_text: what the brain gets, if not that.
+        trail: the steps so far, when this goes on with something."""
         t0 = time.perf_counter()
         # Counted here, before "thinking" shows: a cancel from now on sticks (the worker can't undo it). The judge
         # reads what the user said once: an answer's follow-up (brain_text) was counted by _answer.
         self.tools.new_turn(SESSION, same_task=same_task,          # once per user message, whichever brain answers
-                            said="" if brain_text is not None else text, own_words=source != "phone-share",
+                            said="" if brain_text is not None else text,
+                            own_words=source != "phone-share" and (turn is None or turn.approves),
                             phone=bool(turn and turn.origin == "phone"))
+        if trail is None:
+            self._start_trail(turn)
         earlier, self._earlier = self._earlier, ()
         to_brain = (brain_text or text) if not earlier else f"({' '.join(earlier)})\n{brain_text or text}"
         if turn and turn.origin == "phone":
@@ -1018,6 +1202,11 @@ class Daemon:
                 if not self.listening:           # the user is talking: that stays shown until they're done
                     self.set_state(state, detail, **extra)
 
+        def step(tool: str, doing: str, mouse: bool) -> None:
+            if not self.tools.cancelled(SESSION):
+                self._step(tool, doing)
+            progress("working", doing, tool=tool, mouse=mouse, transcript=text)
+
         def run() -> str:
             said = ""
             try:
@@ -1026,13 +1215,14 @@ class Daemon:
                         tools.append(ev[1])
                         args = ev[2] if len(ev) > 2 else {}
                         doing, mouse = describe(ev[1], args)
-                        self.loop.call_soon_threadsafe(lambda d=doing, t=ev[1], m=mouse: progress(
-                            "working", d, tool=t, mouse=m, transcript=text))
+                        self.loop.call_soon_threadsafe(step, ev[1], doing, mouse)
                         if (kind := notice_kind(ev[1])) and not self.tools.cancelled(SESSION):
                             self._show(doing, kind, always=True)      # actions show on the OSD with the bubble up too
                         if spoken and (line := spoken_step(ev[1], args)):
                             spoken.note(line, ev[1])
                     elif ev[0] == "result":
+                        if ev[1] not in TOOLS:          # the brain's own (a web search): Auren's say how they ended
+                            self._step_ended(SESSION, ev[1], "done")
                         if spoken:
                             spoken.ended(ev[1])
                     elif ev[0] == "switch":
@@ -1050,6 +1240,7 @@ class Daemon:
             reply = await self._work(("thinking", text, {"transcript": text}), run)
         except Interrupted:
             self._earlier = earlier + self._earlier        # the brain never got them
+            self._ended(turn, "stopped")
             log.info("cancelled while %s", "working" if tools else "thinking")
             self._history({"at": time.time(), "source": source, "transcript": text, "reply": "(cancelled)",
                            "tools": tools, "heard_s": heard_s, "think_s": round(time.perf_counter() - t0, 2),
@@ -1059,10 +1250,13 @@ class Daemon:
             return
         except BrainError as e:
             self._earlier = earlier + self._earlier
+            self._ended(turn, "failed")
             reply = self.brain.explain(e)
             if self.tools.acted(SESSION):      # asking again could do something twice
                 reply += " I had already started, so check what got done first."
             log.error("brain error: %s", e)
+        else:
+            self._ended(turn, "asked" if self.tools.answerable(SESSION) else "done")
         think_s = time.perf_counter() - t0
         if brain_text is None:                    # what the user asked, if this reply asked them something
             self._request = text if self.tools.batch(SESSION) else ""

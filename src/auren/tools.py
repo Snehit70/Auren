@@ -86,6 +86,8 @@ class Session:
     view: desktop.View = field(default_factory=desktop.View)
     cancelled: bool = False
     acted: bool = False
+    acting: int = 0         # actions running right now (a Stop can't take them back)
+    asked_by: tuple[str, str] | None = None     # the phone and its request being answered, for what goes to its inbox
     said: list[tuple[str, str]] = field(default_factory=list)   # the last few lines, ("user" | "auren", text), for the judge
     spoke: int = 0          # the turn the user last said something in (an answer's follow-up isn't theirs)
     yes: int = 0            # the turn whose user message the daemon read as a yes (safety.approves)
@@ -160,6 +162,7 @@ class Runtime:
         self.confirmations = safety.Confirmations()
         self.level = "ask"                  # the approval level (safety.LEVELS); the daemon keeps it in step with config.toml
         self.judge = Judge()
+        self.ended: Callable[[str, str, str], None] | None = None     # told (session, tool, how) as each call ends
         self._sessions: dict[str, Session] = {}
         self._lock = threading.Lock()
         self._server: socketserver.ThreadingUnixStreamServer | None = None
@@ -232,6 +235,25 @@ class Runtime:
     def acted(self, sid: str) -> bool:
         return self._session(sid).acted
 
+    def asked_by(self, sid: str, who: tuple[str, str] | None) -> None:
+        """Whose request this is: (device, request id) of a phone, or None for the desk."""
+        self._session(sid).asked_by = who
+
+    def began(self, sid: str) -> bool:
+        """Has this task changed anything, or may it be doing so now? Then asking again could do it twice."""
+        s = self._session(sid)
+        return s.acted or s.acting > 0
+
+    @contextlib.contextmanager
+    def _acting(self, s: Session):
+        with self._lock:
+            s.acting += 1
+        try:
+            yield
+        finally:
+            with self._lock:
+                s.acting -= 1
+
     def summary(self, sid: str) -> str:
         return self.confirmations.summary(sid)
 
@@ -299,7 +321,9 @@ class Runtime:
                         p.check()
                     if s.cancelled or s.turn != turn:  # stopped while that was checked
                         raise PermissionError("the user cancelled this request")
-                    result = _run(p.run)
+                    with self._acting(s):
+                        result = _run(p.run)
+                        s.acted = True          # even if it failed: some of it may have happened
                 except _TARGET_ERRORS as e:
                     result = f"error: {e}"
                 room = desktop.room_note()
@@ -349,7 +373,8 @@ class Runtime:
         bucket = s.timings                          # a call still running when the next request begins ends in this one's list
         t0 = time.monotonic()                       # from before the lock: waiting for another tool is waiting for the user too
         try:
-            with self._as_call(sid, t.lock) as c, t.lock or contextlib.nullcontext():
+            with (self._as_call(sid, t.lock) as c, t.lock or contextlib.nullcontext(),
+                  contextlib.nullcontext() if t.repeatable else self._acting(s)):
                 out = t.fn(**args)
         except TypeError as e:
             out = f"error: wrong arguments for {name}: {e}"
@@ -363,6 +388,9 @@ class Runtime:
             log.warning("tool %s %s: %s", name, _loggable(args), first.splitlines()[0][:300])
         if not t.repeatable and not c.asked:
             s.acted = True
+        if self.ended:
+            self.ended(sid, name, "asked" if c.asked else
+                       "failed" if isinstance(first, str) and first.startswith("error:") else "done")
         if isinstance(out, str):
             out += desktop.room_note()              # a window went to an empty workspace: say so
         return out if isinstance(out, list) else [out]
@@ -456,7 +484,7 @@ def _failed(result: str) -> bool:
 def _gate(kinds: set[str], question: str, run: Callable, check: Callable[[], None] | None = None,
           *, say: Callable[[str], str | None] | None = None, message: str = "",
           image: Callable[[], bytes] | None = None, same: Callable[[], None] | None = None,
-          searched: Callable[[], None] | None = None, page: dict | None = None) -> str:
+          searched: Callable[[], None] | None = None, page: dict | None = None, full: dict | None = None) -> str:
     """A risky action of these kinds (safety.WINDOW, FILES, ...). Depending on the approval level it runs
     now, or asks the user first: `run` then happens only after a yes in their next message, and only if
     `check` (the target is still what the question was about) passes then. say: given the result, what to
@@ -464,7 +492,9 @@ def _gate(kinds: set[str], question: str, run: Callable, check: Callable[[], Non
     a chat message, described for the judge (its whole text, where, the page): at Auto the judge may
     find that the user's words already asked for it. image: a screenshot for the judge (a message on the
     screen). same: checked too before a message the judge let through goes (the same chat still shows).
-    searched: called after it ran, if the judge found the text was a search, not a message."""
+    searched: called after it ran, if the judge found the text was a search, not a message. full: what the
+    question shortens, whole: {question, text, to, app}, or complete=False when it can't be known (a phone
+    shows all of what a yes approves, or offers no yes)."""
     c = _call.get()
     rt = c.runtime
     if not safety.needs_ask(rt.level, kinds, rt.confirmations.granted(c.session)):
@@ -513,7 +543,7 @@ def _gate(kinds: set[str], question: str, run: Callable, check: Callable[[], Non
         web.keep(page["browser"], page["tab"])
         where = web.show_tab(page["browser"], page["tab"])
     c.asked = True
-    ask = rt.confirmations.request(c.session, turn, question, run, check, c.lock, kinds=kinds, say=say)
+    ask = rt.confirmations.request(c.session, turn, question, run, check, c.lock, kinds=kinds, say=say, full=full)
     if where:
         ask["page"] = where
     return json.dumps(ask, ensure_ascii=False)
@@ -621,7 +651,8 @@ def close_window(window: str) -> str:
     return _gate({safety.WINDOW}, f"Close {w.get('class')} “{(w.get('title') or '')[:50]}”?",
                  lambda: desktop.close_window(w),     # that very window, checked to still be open
                  # an app that answers with its own "Close all tabs?" dialog hasn't closed: the brain must say so
-                 say=lambda result: f"Closed {w.get('class')}." if result.startswith("closed") else None)
+                 say=lambda result: f"Closed {w.get('class')}." if result.startswith("closed") else None,
+                 full={"question": f"Close {w.get('class')} “{w.get('title') or ''}”?"})
 
 
 @tool(lock=BROWSER)
@@ -691,6 +722,7 @@ def send_to_phone(kind: str, title: str = "", content: str = "", path: str = "")
     on this laptop, copied to the phone). title: a few words saying what it is."""
     from . import phone
 
+    s = _session_now()
     what = path or content if kind in ("image", "file") else content
     names = [what]
     if kind in ("image", "file") and what:
@@ -704,13 +736,19 @@ def send_to_phone(kind: str, title: str = "", content: str = "", path: str = "")
     def send(secret_ok: bool = False) -> str:
         if not phone.devices():
             raise ValueError("no phone is paired: the user can pair one with auren phone pair")
-        it = phone.add(kind, title, content, path, secret_ok=secret_ok)
+        device, request = s.asked_by or ("", "")
+        it = phone.add(kind, title, content, path, secret_ok=secret_ok, device=device, request=request)
         return f"sent to the phone's inbox (item {it['id']})"
 
     if any(safety.mentions_secrets(n) for n in names):       # a link can carry a token too (?token=...)
         return _gate({safety.SECRETS}, f"Send {title or what[:60]!r} to your phone? It may hold a secret.",
                      lambda: send(secret_ok=True),
-                     say=lambda result: "Sent it to your phone." if not result.startswith("error:") else None)
+                     say=lambda result: "Sent it to your phone." if not result.startswith("error:") else None,
+                     # A file is named whole. Words that may be a secret don't go to the phone before the yes.
+                     full={"question": f"Send {title or 'this'!r} to your phone? It may hold a secret.",
+                           "text": "\n".join(dict.fromkeys(names))} if path else
+                          {"question": f"Send {title or 'this ' + kind!r} to your phone? It may hold a secret, so what "
+                                       "it says isn't shown until you say yes."})
     return _run(send)
 
 
@@ -1006,7 +1044,10 @@ def browser_type(target: str, text: str, submit: bool = False) -> str:
             return _gate({safety.SEND}, f"Type “{short}” into “{f['label'] or 'the field'}” and press Enter? That could send or post it.",
                          lambda: safety.untrusted(web.browser_type(pinned, text, True, None,
                                                                    {"url": here["url"], "name": f["label"]}), "web page"), check,
-                         message=_message(text, f["label"], here, "by pressing Enter"), same=_same_chat(here), page=here)
+                         message=_message(text, f["label"], here, "by pressing Enter"), same=_same_chat(here), page=here,
+                         full={"question": f"Type this into “{f['label'] or 'the field'}” and press Enter? "
+                                           "That could send or post it.",
+                               "text": text, "app": here["title"] or here["url"]})
     # A search box submits straight away: still the field that was looked at (abu checks its name).
     out = _web(_run(web.browser_type, target, text, submit, None, {"name": f["label"]} if submit else None))
     if not out.startswith("error:"):
@@ -1115,7 +1156,9 @@ def chat_send(app: str, to: str, text: str, server: str = "", replace_draft: boo
                  # A window that was moved is something to tell: then the brain gets the result and says it.
                  say=lambda result: None if c.moved else f"Sent it to {who}{tagging}.",
                  message=message,
-                 same=lambda: checked.append(chat.check(c, msg, replace_draft)))
+                 same=lambda: checked.append(chat.check(c, msg, replace_draft)),
+                 full={"question": f"Send this to {c.label} in {c.app.name}{tagging}?", "text": msg.shown,
+                       "to": c.label, "app": c.app.name})
 
 
 def _chat_title(title: str) -> str:
@@ -1315,7 +1358,9 @@ def _run_line(k: Keyed, keys: str) -> str:
         return _run(run)
     short = k.text if len(k.text) <= 60 else k.text[:57] + "…"
     return _asking(k.window, _gate(risk.kinds, f"Run `{short}` in {k.app}? {risk.reason[0].upper() + risk.reason[1:]}.",
-                                   run, check))
+                                   run, check,
+                                   full={"question": f"Run this in {k.app}? {risk.reason[0].upper() + risk.reason[1:]}.",
+                                         "text": k.text, "app": k.app, "complete": k.known}))
 
 
 def _send_keyed(k: Keyed, how: str, press: Callable[[], str], lands: Callable[[], None] | None = None) -> str:
@@ -1357,7 +1402,11 @@ def _send_keyed(k: Keyed, how: str, press: Callable[[], str], lands: Callable[[]
     question = (f"Send “{short}” in {k.app}?" if how.startswith("pressing") else
                 f"{how[0].upper() + how[1:]} in {k.app}? It may send “{short}”, which is typed there.")
     return _asking(k.window, _gate({safety.SEND}, question, run, check, message=message,
-                                   image=lambda: screen.snapshot(k.window), searched=gone))
+                                   image=lambda: screen.snapshot(k.window), searched=gone,
+                                   full={"question": (f"Send this in {k.app}?" if how.startswith("pressing") else
+                                                      f"{how[0].upper() + how[1:]} in {k.app}? It may send this, "
+                                                      "which is typed there."),
+                                         "text": k.text, "app": k.app, "complete": k.known}))
 
 
 def _draft(window: str) -> Keyed | None:
@@ -1490,7 +1539,10 @@ def type_text(text: str) -> str:
                     raise PermissionError("the keys would go to a different window now: ask the user again")
             short = line if len(line) <= 60 else line[:57] + "…"
             return _asking(window, _gate(risk.kinds, f"Type and run `{short}` in {app}? "
-                                         f"{risk.reason[0].upper() + risk.reason[1:]}.", typed, check))
+                                         f"{risk.reason[0].upper() + risk.reason[1:]}.", typed, check,
+                                         full={"question": f"Type and run this in {app}? "
+                                                           f"{risk.reason[0].upper() + risk.reason[1:]}.",
+                                               "text": line, "app": app, "complete": not before or before.known}))
     return _run(typed)
 
 

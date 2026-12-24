@@ -164,8 +164,8 @@ def pair(code: str, name: str) -> tuple[dict, str]:
             p["tries"] = p.get("tries", 0) + 1
             if p["tries"] >= PAIR_TRIES:
                 PAIRING.unlink(missing_ok=True)
-            else:
-                _write(PAIRING, json.dumps(p))
+                raise PhoneError("too many wrong pairing codes: run auren phone pair again")
+            _write(PAIRING, json.dumps(p))
             raise PhoneError("wrong pairing code")
         PAIRING.unlink(missing_ok=True)
         token = secrets.token_urlsafe(32)
@@ -251,14 +251,16 @@ def private(path: str | Path) -> bool:
     return any(p.is_relative_to(Path(d).resolve()) for d in (CONFIG_DIR, STATE_DIR, PHONE_DIR))
 
 
-def add(kind: str, title: str = "", content: str = "", path: str = "", secret_ok: bool = False) -> dict:
+def add(kind: str, title: str = "", content: str = "", path: str = "", secret_ok: bool = False, *,
+        device: str = "", request: str = "") -> dict:
     """Put something in the phone's inbox: text, a link, or a copy of an image or file. A file is judged by
     the file it opens (a link swapped meanwhile is caught): Auren's own files are refused, and one that looks
-    like a secret is sent only when secret_ok (the user confirmed that very path)."""
+    like a secret is sent only when secret_ok (the user confirmed that very path). device, request: the phone
+    and the request it was made for, when a phone asked."""
     if kind not in KINDS:
         raise ValueError("kind is text, link, image or file")
     with contextlib.ExitStack() as stack:
-        return _add(stack, kind, title, content, path, secret_ok)
+        return _add(stack, kind, title, content, path, secret_ok, device, request)
 
 
 def opened_path(fd: int) -> Path:
@@ -270,10 +272,13 @@ def opened_path(fd: int) -> Path:
     return Path(os.readlink(f"/proc/self/fd/{fd}"))
 
 
-def _add(stack: contextlib.ExitStack, kind: str, title: str, content: str, path: str, secret_ok: bool) -> dict:
+def _add(stack: contextlib.ExitStack, kind: str, title: str, content: str, path: str, secret_ok: bool,
+         device: str = "", request: str = "") -> dict:
     from .safety import mentions_secrets
 
     entry: dict = {"kind": kind, "title": str(title or "")[:200], "at": time.time()}
+    if request:                     # a phone asked for it: that phone shows it with the request
+        entry.update(device=device, request=request)
     src = f = None
     if kind == "text":
         if not content.strip():

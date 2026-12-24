@@ -7,6 +7,7 @@ phone are closed (code 4401).
 
     GET  /v1/hello                 who is this, where else it listens (and, with a token, whether it is still paired)
     POST /v1/pair                  {code, name} -> {token, device}: the one-time code from `auren phone pair`
+    DELETE /v1/pair                forget this phone: its token stops working
     GET  /v1/inbox?after=N         what Auren sent to the phone after item N (the cursor)
     GET  /v1/inbox/{id}/file       an inbox item's image or file
     POST /v1/share                 from the phone's share sheet: ask Auren, the PC's clipboard, or open on the PC
@@ -44,7 +45,7 @@ from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Route, WebSocketRoute
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
-from . import phone
+from . import phone, phone_feed
 from .config import STATE_FILE
 
 log = logging.getLogger("auren")
@@ -100,6 +101,7 @@ class Conn:
                         "vpn" if phone.is_overlay(here) else "lan")
         self.out: asyncio.Queue[dict | None] = asyncio.Queue(maxsize=1000)
         self.audio: asyncio.Queue | None = None      # the listen this phone feeds, if any
+        self.proto = 1                               # the app's protocol (?proto=2 when it connects)
         self.close_code = 1000
 
     def send(self, msg: dict) -> None:
@@ -120,6 +122,7 @@ class Requests:
         self.seen: OrderedDict[str, str] = OrderedDict()
         self.inflight: set[str] = set()                     # requests running now: a resend gets "in progress"
         self.replies: OrderedDict[str, tuple[float, dict]] = OrderedDict()   # device/rid -> the reply, for a resume
+        self.ends: OrderedDict[str, dict] = OrderedDict()   # device/rid -> how it ended, for `status`
 
 
 class Hub:
@@ -130,6 +133,7 @@ class Hub:
         self.conns: set[Conn] = set()
         requests = requests or Requests()
         self.seen, self.inflight, self.replies = requests.seen, requests.inflight, requests.replies
+        self.ends = requests.ends
         self.paired = bool(phone.devices())
         self.inbox_last = phone.last_id()
         self.addrs: list[dict] = []                         # where the server listens now: [{"ip", "via"}]
@@ -157,7 +161,8 @@ class Hub:
             st = {"state": getattr(self.daemon, "state", "starting")}
         out = {k: st[k] for k in STATE_FIELDS if k in st}
         out["origin"] = self.daemon._origin()
-        return out
+        more = getattr(self.daemon, "phone_state", None)
+        return {**out, **more()} if more else out
 
     def reply(self, turn, text: str) -> None:
         """A phone turn's answer, to that phone only; kept a while, for a phone that reconnects without it."""
@@ -166,8 +171,26 @@ class Hub:
     def closed(self, turn) -> None:
         """A phone turn ended. If it got no reply (nothing heard, cancelled, an error), the phone hears that it
         ended, so it stops waiting."""
-        if self._key({"id": turn.device}, turn.id) not in self.replies:
+        key = self._key({"id": turn.device}, turn.id)
+        if key not in self.replies:
             self._deliver(turn, {"type": "ended", "id": turn.id})
+        end = {"how": turn.how or "unknown", "began": turn.began, **({"text": turn.text} if turn.text else {}),
+               **({"steps": turn.steps} if turn.steps else {})}
+        if key:
+            self.ends[key] = end
+            while len(self.ends) > SEEN:
+                self.ends.popitem(last=False)
+        self._tell(turn, {"type": "finished", "id": turn.id, **end})
+
+    def limit(self, turn, text: str) -> None:
+        """This phone's recording reached the time limit: it says whether to send it (talk.stop) or not."""
+        self._tell(turn, {"type": "limit", "id": turn.id, "text": text})
+
+    def _tell(self, turn, msg: dict) -> None:
+        """To the phone whose turn it is, if its app speaks protocol 2."""
+        for c in list(self.conns):
+            if c.device["id"] == turn.device and c.proto >= 2:
+                c.send(msg)
 
     def _deliver(self, turn, msg: dict) -> None:
         key = self._key({"id": turn.device}, turn.id)
@@ -196,6 +219,22 @@ class Hub:
             elif key not in self.inflight and not self.daemon.open_turn(dev, rid):
                 conn.send({"type": "lost", "id": rid})
 
+    def status(self, conn: Conn, ids: list) -> dict:
+        """What became of these requests: how each ended, "running", or "never" (this run of Auren, `run`, didn't
+        get it, so sending it again can't do it twice). A reply still kept goes first."""
+        self._expire()
+        out = {}
+        for rid in [str(i)[:64] for i in ids if i][:100]:
+            key = self._key(conn.device, rid)
+            if key in self.inflight or self.daemon.open_turn(conn.device["id"], rid):
+                out[rid] = {"how": "running"}
+                continue
+            if key in self.replies and self.replies[key][1]["type"] == "reply":
+                conn.send(self.replies[key][1])
+            # Something shared to the clipboard has no turn: it was done before it was remembered.
+            out[rid] = self.ends.get(key) or {"how": "done" if key in self.seen else "never"}
+        return {"type": "status", "run": phone_feed.RUN, "requests": out}
+
     def broadcast(self, msg: dict) -> None:
         for c in list(self.conns):
             c.send(msg)
@@ -209,9 +248,11 @@ class Hub:
 
     # --- requests -----------------------------------------------------------------------------
 
-    def _turn(self, rid: str, device: dict):
+    def _turn(self, rid: str, device: dict, msg: dict | None = None):
+        """A phone's request. approve: false: its words never answer an open question. hold: Talk is held."""
         from .daemon import Turn
-        return Turn("phone", rid, device["id"])
+        msg = msg or {}
+        return Turn("phone", rid, device["id"], approves=msg.get("approve") is not False, hold=bool(msg.get("hold")))
 
     @staticmethod
     def _key(device: dict, rid: str) -> str:
@@ -254,19 +295,28 @@ class Hub:
         d = self.daemon
         if kind == "ask":
             text = str(msg.get("text") or "").strip()[:MAX_TEXT]
-            status = d.phone_ask(self._turn(rid, dev), text) if text else "error: nothing to ask"
+            status = d.phone_ask(self._turn(rid, dev, msg), text) if text else "error: nothing to ask"
         elif kind == "talk.start":
             audio: asyncio.Queue = asyncio.Queue()
-            status = await d.phone_talk(self._turn(rid, dev), audio, bool(msg.get("handsFree")), bool(msg.get("fresh")))
+            status = await d.phone_talk(self._turn(rid, dev, msg), audio, bool(msg.get("handsFree")),
+                                        bool(msg.get("fresh")))
             conn.audio = audio if status == "ok" else None
         elif kind == "talk.stop":
             mine = conn.audio                   # stopping waits for the transcript: a new listen may start meanwhile
-            status = await d.phone_talk_stop(dev["id"])
+            status = await d.phone_talk_stop(dev["id"], draft=bool(msg.get("draft")))
             if status != "not listening" and conn.audio is mine:
                 conn.audio = None
+        elif kind == "talk.discard":
+            conn.audio = None
+            status = await d.phone_talk_discard(dev["id"])
         elif kind == "cancel":
-            await d.cancel()
-            status = "cancelled"
+            # Named, a Stop ends only that: by the time it arrives, something else may be running.
+            request = str(msg.get("request") or "")[:64]
+            if (request and not d.open_turn(dev["id"], request)) or (msg.get("owner") == "desk" and d._origin() != "desk"):
+                status = "not running"
+            else:
+                await d.cancel()
+                status = "cancelled"
         elif kind == "answer":
             # Bound to the question the phone showed: a yes kept from before a reconnect approves nothing new.
             status = d.yes_no(bool(msg.get("yes")), self._turn(rid, dev), "phone", str(msg.get("ask") or ""))
@@ -292,6 +342,9 @@ class Hub:
             ids = msg.get("ids")
             self.resume(conn, ids if isinstance(ids, list) else [])
             return None
+        elif kind == "status":
+            ids = msg.get("ids")
+            return self.status(conn, ids if isinstance(ids, list) else [])
         elif kind == "sync":
             after = int(msg.get("after") or 0)
             for it in phone.items(after, 2 * phone.KEEP):
@@ -482,8 +535,8 @@ def app(hub: Hub) -> Starlette:
         return request.client.host if request.client else "?"
 
     def where() -> dict:
-        return {"app": "auren", "api": phone.API, "pc": socket.gethostname(), "addrs": phone.reach(hub.addrs),
-                "fp": hub.fp}
+        return {"app": "auren", "api": phone.API, "proto": phone_feed.PROTO, "run": phone_feed.RUN,
+                "pc": socket.gethostname(), "addrs": phone.reach(hub.addrs), "fp": hub.fp}
 
     async def hello(request: Request) -> Response:
         out = where()
@@ -516,9 +569,20 @@ def app(hub: Hub) -> Starlette:
         except (ValueError, AttributeError, ClientDisconnect):
             return JSONResponse({"error": "bad request"}, 400)
         log.info("phone paired from %s: %s (%s)", peer(request), dev["name"], dev["id"])
+        first = len(phone.devices()) == 1            # nobody but this one: the conversation starts afresh
         hub.check()        # what changed in the devices, a revoke just before included, not only this pairing
         return JSONResponse({"token": token, "device": dev, "pc": socket.gethostname(), "api": phone.API,
-                             "addrs": phone.reach(hub.addrs), "fp": hub.fp})
+                             "proto": phone_feed.PROTO, "addrs": phone.reach(hub.addrs), "fp": hub.fp, "first": first})
+
+    async def unpair(request: Request) -> Response:
+        """The phone unpaired: its token stops working here too, and its connections close."""
+        dev = device_of(request)
+        if not dev:
+            return unauthorized()
+        await asyncio.to_thread(phone.revoke, dev["id"])
+        log.info("phone unpaired itself: %s (%s)", dev["name"], dev["id"])
+        hub.check()
+        return JSONResponse({"ok": True})
 
     async def inbox(request: Request) -> Response:
         if not device_of(request):
@@ -569,11 +633,13 @@ def app(hub: Hub) -> Starlette:
             return
         await ws.accept()
         conn = Conn(ws, dev, hub.addrs)
+        conn.proto = 2 if ws.query_params.get("proto") == "2" else 1
         hub.conns.add(conn)
         _set_connected(hub)
         await asyncio.to_thread(phone.seen, dev["id"])
         log.info("phone connected: %s (%s)", dev["name"], dev["id"])
-        conn.send({"type": "hello", **where(), "device": dev, "inboxLast": phone.last_id(), "state": hub.snapshot()})
+        conn.send({"type": "hello", **where(), "device": dev, "inboxLast": phone.last_id(),
+                   "phones": len(phone.devices()), "state": hub.snapshot()})
 
         async def writer():
             while (msg := await conn.out.get()) is not None:
@@ -638,6 +704,7 @@ def app(hub: Hub) -> Starlette:
     return Starlette(routes=[
         Route("/v1/hello", hello),
         Route("/v1/pair", pair, methods=["POST"]),
+        Route("/v1/pair", unpair, methods=["DELETE"]),
         Route("/v1/inbox", inbox),
         Route("/v1/inbox/{item:int}/file", inbox_file),
         Route("/v1/share", share, methods=["POST"]),
