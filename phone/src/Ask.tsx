@@ -13,11 +13,11 @@ import { Button, Do, Hair, Press, SheetView, Spin } from './ui';
 import { Controls } from './Voice';
 import { left, note, older, plural, recipient, SAFETY } from './words';
 
-/** The sheet waits behind a recording that is still open. In hands-free the microphone is paused instead. */
-export const useAsking = () => useApp(s => !!s.ask && !s.ask.aside && (!s.talk || s.hands.on));
-
 type Over = { ask: Ask; how: string; line: string };
-/** Shows the open question, and stays with how it ended when that wasn't this phone's doing. */
+/**
+ * Shows the open question, and stays with how it ended when that wasn't this phone's doing. It waits behind a
+ * recording that is still open. In hands-free the microphone is paused instead.
+ */
 export function AskSheet() {
   const s = usePick(a => ({ ask: a.ask, up: !!a.ask && !a.ask.aside && (!a.talk || a.hands.on), look: a.look }));
   const last = useRef<Ask | null>(null);

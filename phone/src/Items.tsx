@@ -24,7 +24,6 @@ export function iconOf(i: Item): IconName {
 }
 export const site = (url = '') => /^[a-z]+:\/\/(?:www\.)?([^/?#:]+)/i.exec(url)?.[1] ?? url;
 export const nameOf = (i: Item) => i.title || i.file?.name || (i.kind === 'link' ? site(i.url) : i.text ?? '');
-export const fileOf = (i: Item) => (s: { files: Record<string, FileState> }): FileState | undefined => s.files[i.id];
 
 /** Pictures come by themselves when they are small enough not to be a surprise. The rest waits for a tap. */
 export function usePicture(i: Item | undefined): FileState | undefined {

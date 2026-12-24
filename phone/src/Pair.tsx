@@ -1,20 +1,18 @@
 /** From an unpaired phone to the first request: what Auren is, the code, the camera, and which look you want. */
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
-import { AccessibilityInfo, Linking, StyleSheet, TextInput, View } from 'react-native';
+import { AccessibilityInfo, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { cancelAnimation, Easing, useAnimatedProps, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { Desk } from './Desk';
 import { engine, tell } from './engine';
 import { Icon } from './icons';
-import type { IconName } from './icons';
 import { Mascot } from './Mascot';
 import { Looks, PageView, VoiceModel } from './Settings';
 import { Command } from './Sheets';
 import { back, begin, offer, openSheet, pop, push, setLook, useApp, useName, useNow, usePick } from './store';
-import { COLORS, face, Painted, Plain, T, useColors, useDark, useLook, useRoom } from './theme';
+import { COLORS, face, Painted, Plain, T, useColors, useLook, useRoom } from './theme';
 import { Button, Do, Hair, IconButton, Row, s as ui, Toggle } from './ui';
 
 const HOME = 'https://github.com/kvm404/Auren';
