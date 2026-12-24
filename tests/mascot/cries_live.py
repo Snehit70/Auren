@@ -97,9 +97,6 @@ try:
     state("idle", detail="Done")
     expect("done", "pip/done")
     state("idle", awaiting=True, question="Send it?", until=time.time() + 60)
-    time.sleep(0.3)
-    state("thinking")
-    state("idle", awaiting=True, question="Send it?", until=time.time() + 60)
     expect("a question", "pip/question")
     for n in range(20):
         (tmp / "runtime/level").write_text(f"0.{30 + n}\n")

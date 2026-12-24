@@ -50,6 +50,7 @@ Item {
     lastMood = mood
     if (mood === "idle") Qt.callLater(settled)       // awaiting and the rest arrive with the mood
   }
+  onAwaitingChanged: if (awaiting && mood === "idle") Qt.callLater(settled)       // once, also when both change
   function settled() {
     if (mood !== "idle") return
     if (woke) say("hello")

@@ -88,6 +88,12 @@ Item {
       wait(20)
       c.mood = "error"
       compare(heard, ["hello", "question", "oops"])
+      c.awaiting = false
+      c.mood = "idle"
+      wait(20)
+      c.awaiting = true                  // asked while already idle
+      wait(20)
+      compare(heard, ["hello", "question", "oops", "question"])
     }
     function test_a_request_from_a_phone_makes_no_noise_at_the_desk() {
       var c = make({ elsewhere: true })
