@@ -197,7 +197,7 @@ object Remote {
             touch()
         }
 
-        override fun onActivityCreated(activity: Activity, state: Bundle?) = Unit
+        override fun onActivityCreated(activity: Activity, state: Bundle?) = Pages.opened(activity)
         override fun onActivityResumed(activity: Activity) {
             front = activity
             confirm()

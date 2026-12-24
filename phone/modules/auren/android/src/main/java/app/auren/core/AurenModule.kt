@@ -16,7 +16,7 @@ class AurenModule : Module() {
 
     override fun definition() = ModuleDefinition {
         Name("Auren")
-        Events("change", "lines", "level", "note", "draft")
+        Events("change", "lines", "level", "note", "draft", "key")
 
         OnCreate { Mirror.onEvent = send }
         OnDestroy { if (Mirror.onEvent === send) Mirror.onEvent = null }
@@ -94,6 +94,7 @@ class AurenModule : Module() {
             LinkService.sync()
             Remote.touch()
         }.runOnQueue(Queues.MAIN)
+        AsyncFunction("typing") { on: Boolean -> Pages.typing = on }.runOnQueue(Queues.MAIN)
         AsyncFunction("look") { -> Phone.look() }.runOnQueue(Queues.MAIN)
         AsyncFunction("cutSeen") { -> LinkService.cutSeen() }.runOnQueue(Queues.MAIN)
         AsyncFunction("went") { n: Double -> Door.went(n.toLong()) }.runOnQueue(Queues.MAIN)
@@ -113,7 +114,7 @@ class AurenModule : Module() {
         AsyncFunction("cancelShare") { -> Sharing.cancel() }.runOnQueue(Queues.MAIN)
         AsyncFunction("closeShare") { then: String ->
             Sharing.close()
-            if (then.isNotEmpty()) Door.go("now", then)
+            if (then == "pair") Door.go("pair") else if (then.isNotEmpty()) Door.go("now", then)
             val page = Remote.front as? ShareActivity
             if (then.isNotEmpty()) page?.packageManager?.getLaunchIntentForPackage(page.packageName)?.let(page::startActivity)
             page?.finish()

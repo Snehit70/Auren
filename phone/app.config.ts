@@ -29,6 +29,7 @@ const config: ExpoConfig = {
     predictiveBackGestureEnabled: false,
     intentFilters: [
       { action: 'VIEW', category: ['DEFAULT', 'BROWSABLE'], data: [{ scheme: 'auren', host: 'pair' }] },
+      ...(preview ? [{ action: 'VIEW', category: ['DEFAULT', 'BROWSABLE'], data: [{ scheme: 'auren', host: 'demo' }] }] : []),
     ],
     blockedPermissions: [
       'android.permission.READ_EXTERNAL_STORAGE',
@@ -39,7 +40,7 @@ const config: ExpoConfig = {
   plugins: [
     ['expo-build-properties', { android: { minSdkVersion: 29, compileSdkVersion: 36, targetSdkVersion: 36 } }],
     ['expo-camera', { recordAudioAndroid: true }],
-    'expo-font',
+    ['expo-font', { fonts: ['Regular', 'Medium', 'SemiBold', 'Bold'].map((w, i) => `./assets/fonts/Figtree_${(i + 4) * 100}${w}.ttf`) }],
     './plugins/android.js',
   ],
 };

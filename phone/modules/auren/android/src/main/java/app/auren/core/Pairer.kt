@@ -45,8 +45,9 @@ object Pairer {
         return Mirror.obj("pc" to p.pc, "same" to (p.fp == r.paired?.fp))
     }
 
+    /** [text] is a code or a link; empty tries the last one again. */
     fun start(text: String): Boolean {
-        val link = Pairing.parse(text) ?: return false
+        val link = (if (text.isEmpty()) now?.link else Pairing.parse(text)) ?: return false
         cancel()
         val t = Try(link.pc, link)
         now = t
