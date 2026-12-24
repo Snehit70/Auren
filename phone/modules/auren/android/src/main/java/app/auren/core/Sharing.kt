@@ -79,7 +79,7 @@ object Sharing {
     fun send(to: String, note: String, words: String) {
         val s = shared ?: return
         if (job?.isActive == true || s.kind.isEmpty()) return
-        val said = if (s.kind == "image") "" else words.ifBlank { s.text }
+        val said = if (s.kind == "image") "" else words.trim()
         reset()
         action = to
         val p = r.paired ?: return fail("unpaired")

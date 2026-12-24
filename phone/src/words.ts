@@ -40,7 +40,7 @@ const stop = (s: string) => (s && !/[.!?]$/.test(s) ? `${s}.` : s);
 // --- the connection ---------------------------------------------------------------------------------------------
 
 /** The PC says what protocol it speaks. Before 2 it can't say how a request ended or take a stop by its id. */
-export const older = (link: Link) => link.kind === 'connected' && link.api < 2;
+export const older = (link: Link) => link.kind === 'connected' && link.proto < 2;
 export const VIA: Record<string, string> = { wifi: 'Wi-Fi', lan: 'Wi-Fi', tailscale: 'Tailscale', netbird: 'NetBird', vpn: 'VPN' };
 export const via = (link: Link) => VIA[link.via.toLowerCase()] ?? link.via;
 
@@ -200,10 +200,11 @@ export function end(l: Line, s: { pc: string; connected: boolean; now: number; s
     case 'answeredDesk': return e(/phone/i.test(l.why) ? 'Answered on another phone.' : 'Answered at the desk.');
     case 'unsure': return e(`We couldn't tell if ${s.pc} got this.`, 'Check before sending again.', 'warn', 'dashed', ['anyway', 'edit']);
     case 'lost': return e('The reply was lost.', 'It may have run, so check before you repeat it.', 'warn', 'dashed', ['anyway', 'edit']);
-    case 'unanswered': return e("We couldn't confirm your answer.", `Check ${s.pc}.`, 'warn', 'dashed');
+    case 'unanswered': return e("Auren didn't take that as an answer.", 'Press Yes or No on the question.', 'warn', 'hollow');
   }
 }
-export function askEnd(how: string): string {
+export function askEnd(how: string, by = 'me'): string {
+  if ((how === 'yes' || how === 'no') && by && by !== 'me') return by === 'phone' ? 'Answered on another phone' : 'Answered at the desk';
   switch (how) {
     case 'yes': return 'You said yes';
     case 'no': return 'You said no';

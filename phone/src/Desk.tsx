@@ -6,7 +6,7 @@ import Svg, { Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Rect, Stop
 import { ICONS } from './icons.data';
 import type { IconName } from './icons';
 import { Mascot } from './Mascot';
-import { level, say, setStill, useApp, usePick } from './store';
+import { level, say, setStill, spare, useApp, usePick } from './store';
 import type { Mood } from './words';
 
 /** The art is drawn 508 wide and 620 tall; every place on it below is in those units. */
@@ -20,7 +20,9 @@ const FEET = { x: 277, y: 359, tall: 116 };
 export const Desk = memo(function Desk({ width, dark, mood, tool = '', run = true }: { width: number; dark: boolean; mood: Mood; tool?: string; run?: boolean }) {
   const k = width / PLATE.w;
   const reduced = useReducedMotion();
-  const lighter = useApp(s => s.still);
+  const saver = useApp(s => s.system.saver && !s.still);
+  const lighter = useApp(s => s.still || s.system.saver);
+  useEffect(() => { if (saver) spare(); }, [saver]);
   const calm = reduced || lighter || !run;
   const s = usePick(a => {
     const fresh = a.inbox.items.filter(i => i.id > a.inbox.seen && !a.hidden.includes(i.id));

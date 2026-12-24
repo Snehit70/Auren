@@ -11,7 +11,7 @@ import { Icon } from './icons';
 import { Mascot } from './Mascot';
 import { Looks, PageView, VoiceModel } from './Settings';
 import { Command } from './Sheets';
-import { back, begin, offer, openSheet, pop, push, setLook, useApp, useName, useNow, usePick } from './store';
+import { back, begin, offer, openSheet, pop, push, say, setLook, useApp, useName, useNow, usePick } from './store';
 import { COLORS, face, Painted, Plain, T, useColors, useLook, useRoom } from './theme';
 import { Button, Do, Hair, IconButton, Row, s as ui, Toggle } from './ui';
 
@@ -76,7 +76,9 @@ const WRONG = { no: "That isn't an Auren code.", new: 'This code needs a newer a
 /** P3 and P4. The camera reads one kind of code, and no picture is kept. */
 function Scan() {
   const c = useColors();
-  const [may, ask] = useCameraPermissions();
+  const [may, ask, look] = useCameraPermissions();
+  const allowed = useApp(s => s.system.camera);
+  useEffect(() => { tell(look()); }, [allowed, look]);     // it may have been allowed in Android's settings
   const [torch, setTorch] = useState(false);
   const [bad, setBad] = useState('');
   const [broken, setBroken] = useState(false);
@@ -137,7 +139,7 @@ function Scan() {
     </Painted>
   );
 }
-/** P5. The clipboard is only read by Android's own paste. */
+/** P5. The clipboard is only read when Paste is pressed. */
 function Paste() {
   const c = useColors();
   const [text, setText] = useState('');
@@ -149,10 +151,11 @@ function Paste() {
   return (
     <PageView title="Paste code">
       <T size="title" weight="bold" style={at.lead}>Paste the pairing link.</T>
-      <T color="second">It's under the code on your PC. Press and hold in the field to paste.</T>
+      <T color="second">It's under the code on your PC.</T>
       <TextInput autoFocus value={text} onChangeText={t => { setText(t); setBad(''); }} placeholder="auren://pair…" placeholderTextColor={c.second} autoCapitalize="none" autoCorrect={false} multiline
         accessibilityLabel="Pairing link" selectionColor={c.accent} style={[at.field, face('regular'), { color: c.text, borderBottomColor: bad ? c.bad : c.text }]} />
       {!!bad && <T size="second" color="bad" style={ui.gap8} accessibilityLiveRegion="assertive">{bad}</T>}
+      <Do icon="clipboard" onPress={() => tell(engine().paste().then(t => { if (t) { setText(t); setBad(''); } else say('Nothing copied on this phone.'); }))}>Paste</Do>
       <Button off={!text.trim()} onPress={() => tell(go())} style={ui.gap24}>Pair</Button>
     </PageView>
   );

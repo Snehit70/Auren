@@ -7,7 +7,7 @@ import { requireNativeModule } from 'expo-modules-core';
 export type LinkKind = 'unpaired' | 'connecting' | 'connected' | 'unreachable' | 'refused' | 'identity' | 'nonet' | 'revoked';
 export type Link = {
   kind: LinkKind; via: string; host: string; trying: boolean; lostAt: number | null; cert: string;
-  restarted: boolean; api: number; phones: number;
+  restarted: boolean; proto: number; phones: number;
 };
 export type StepHow = 'running' | 'done' | 'failed' | 'asked';
 export type Step = { tool: string; doing: string; did: string; at: number; s: number; how: StepHow };
@@ -19,7 +19,7 @@ export type Pc = {
 };
 export type Question = { question: string; text: string; to: string; app: string };
 export type Ask = {
-  ask: string; questions: Question[]; complete: boolean; until: number | null; carries: boolean; owner: string; aside: boolean;
+  ask: string; questions: Question[]; complete: boolean; until: number | null; carries: number; owner: string; aside: boolean;
   answering: { yes: boolean; at: number; status: 'sending' | 'busy' } | null;
 };
 export type Talk = { id: string; mode: 'hold' | 'locked'; state: string; text: string; since: number };
@@ -29,14 +29,14 @@ export type Hands = {
 };
 export type Voice = {
   status: 'unsupported' | 'missing' | 'downloading' | 'loading' | 'ready' | 'failed'; why?: string; done?: number; total?: number;
-  silent: boolean; unplugged: boolean; reading?: { id: string; from: number; to: number; paused: boolean };
+  silent: '' | 'loading' | 'none'; unplugged: boolean; reading?: { id: string; from: number; to: number; paused: boolean };
 };
 export type Prefs = {
   vibration: boolean; sounds: boolean; notifyQuestions: boolean; notifyReplies: boolean; notifyInbox: boolean;
   lockText: boolean; stay: boolean; readAloud: boolean; history: number;
 };
 export type System = {
-  mic: boolean; camera: boolean; notify: boolean; asksNotify: boolean; battery: boolean; install: boolean; tile: boolean;
+  mic: boolean; camera: boolean; notify: boolean; asksNotify: boolean; battery: boolean; saver: boolean; install: boolean; tile: boolean;
   addsTile: boolean; cut: boolean; tailscale: boolean; netbird: boolean; id: string; model: string; android: string;
 };
 export type Item = {
@@ -107,6 +107,7 @@ export interface Engine {
   reading(what: 'pause' | 'resume' | 'stop'): Promise<unknown>;
   voices(what: 'get' | 'cancel' | 'remove'): Promise<unknown>;
   buzz(cue: string): Promise<unknown>;
+  paste(): Promise<string>;
   retry(): Promise<unknown>;
   set(name: 'voice' | 'brain' | 'effort' | 'codex-effort', value: string): Promise<boolean>;
   readPairing(text: string): Promise<string>;

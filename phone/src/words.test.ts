@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { end, left, mood, day, size, span, wire, doing, RAN } from './words.ts';
+import { askEnd, end, left, mood, older, day, size, span, wire, doing, RAN } from './words.ts';
 
-const link = (kind: string, more = {}) => ({ kind, via: 'tailscale', host: '', trying: '', lostAt: null, cert: '', restarted: false, api: 2, phones: 1, ...more }) as any;
+const link = (kind: string, more = {}) => ({ kind, via: 'tailscale', host: '', trying: '', lostAt: null, cert: '', restarted: false, proto: 2, phones: 1, ...more }) as any;
 const line = (how: string, more = {}) => ({ id: 'a', at: 0, text: 'x', source: 'typed', how, why: '', reply: '', steps: [], asks: [], files: [], ...more }) as any;
 const pc = { pc: 'Studio PC', connected: true, now: 100_000 };
 const hands = { on: false } as any;
@@ -58,4 +58,12 @@ test('one mood at a time', () => {
   assert.equal(mood({ ...base, own: 'a', pc: { ...idle, state: 'working', idle: false } }), 'working');
   assert.equal(mood({ ...base, line: line('done', { endAt: 99_000 }) }), 'done');
   assert.equal(doing({ ...base, link: link('unreachable') }), 'Out of reach');
+});
+
+test('what a PC can do comes from its protocol, and who answered is said', () => {
+  assert.equal(older(link('connected', { proto: 1 })), true);
+  assert.equal(older(link('connected')), false);
+  assert.equal(askEnd('yes', 'me'), 'You said yes');
+  assert.equal(askEnd('yes', 'desk'), 'Answered at the desk');
+  assert.equal(askEnd('late', ''), askEnd('late'));
 });

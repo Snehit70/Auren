@@ -320,18 +320,21 @@ class Speaker(private val app: Context) {
         audio.abandonAudioFocusRequest(focus)
     }
 
+    private var onReady = {}                         // what waits for Android's voice to start, the newest only
+
     /** Android's own voice, while Phonon isn't ready or failed on this text. */
     private fun fallback(j: Job, first: Int, my: Int) {
         main.post {
             if (turn.get() != my) return@post
             if (androidGone) return@post mute(my)
+            onReady = { if (turn.get() == my) if (androidReady) queue(j, first, my) else mute(my) }
             if (android == null) {
                 android = TextToSpeech(app) { status ->
                     androidReady = status == TextToSpeech.SUCCESS
                     androidGone = !androidReady
-                    if (turn.get() == my) if (androidReady) queue(j, first, my) else mute(my)
+                    onReady()
                 }.apply { setOnUtteranceProgressListener(progress) }
-            } else if (androidReady) queue(j, first, my)
+            } else if (androidReady) onReady()
         }
     }
 

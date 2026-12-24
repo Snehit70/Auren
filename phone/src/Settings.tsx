@@ -20,12 +20,12 @@ export function PageView({ title, children, onBack = pop, foot }: { title: strin
   const inset = useSafeAreaInsets();
   const { margin, width } = useRoom();
   return (
-    <View style={[at.page, { backgroundColor: c.bg, paddingTop: inset.top }]} accessibilityViewIsModal>
+    <View style={[at.page, { backgroundColor: c.bg, paddingTop: inset.top, paddingLeft: inset.left, paddingRight: inset.right }]} accessibilityViewIsModal>
       <View style={[at.top, { paddingHorizontal: margin - 12 }]}>
         <IconButton name="arrow-left" label="Back" onPress={onBack} />
         <T size="title" weight="bold" accessibilityRole="header" style={at.fill}>{title}</T>
       </View>
-      <ScrollView contentContainerStyle={[at.body, { paddingHorizontal: margin, paddingBottom: inset.bottom + 32, width: Math.min(width, 640) }]} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[at.body, { paddingHorizontal: margin, paddingBottom: inset.bottom + 32, width: Math.min(width - inset.left - inset.right, 640) }]} keyboardShouldPersistTaps="handled">
         {children}
       </ScrollView>
       {foot && <View style={{ paddingHorizontal: margin, paddingBottom: inset.bottom + 12, paddingTop: 8 }}>{foot}</View>}
@@ -135,7 +135,7 @@ export function Looks({ on, pick }: { on: Look; pick: (l: Look) => void }) {
 function LookPage() {
   const name = useName();
   const who = useMascot();
-  const s = usePick(a => ({ look: a.look, still: a.still, theirs: a.pc.mascot, old: older(a.link) }));
+  const s = usePick(a => ({ look: a.look, still: a.still, saver: a.system.saver, theirs: a.pc.mascot, old: older(a.link) }));
   return (
     <PageView title="Look">
       <Looks on={s.look} pick={setLook} />
@@ -150,7 +150,7 @@ function LookPage() {
           ))}
       </View>
       <Hair />
-      <Row title="Lighter desk" more="Still pictures, no motion. Uses less power." right={<Toggle label="Lighter desk" on={s.still} onChange={setStill} />} />
+      <Row title="Lighter desk" more={s.saver ? 'On for now, because Battery Saver is on.' : 'Still pictures, no motion. Uses less power.'} right={<Toggle label="Lighter desk" on={s.still} onChange={setStill} />} />
     </PageView>
   );
 }

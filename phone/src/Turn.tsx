@@ -21,7 +21,7 @@ type Dot = End['node'];
 export function Node({ kind }: { kind: Dot }) {
   const c = useColors();
   const still = useReducedMotion();
-  const calm = useApp(s => s.still) || still;
+  const calm = useApp(s => s.still || s.system.saver) || still;
   const a = useSharedValue(0);
   const live = kind === 'live';
   useEffect(() => {
@@ -146,7 +146,7 @@ export const Turn = memo(function Turn({ line, now, main }: { line: Line; now: n
               ? <StepRow key={`s${r.at}${n}`} step={r.step} line={line} n={line.steps.indexOf(r.step) + 1} of={count} first={n === 0} last={n === total - 1} gutter={gutter} simple={s.simple}
                   mark={mascot && n === total - 1 && r.step.how === 'running' ? <Mascot mood={face} height={56} /> : undefined} />
               : <Knot key={`a${r.ask!.ask}`} node={r.ask!.how === 'yes' ? 'solid' : 'hollow'} first={n === 0} last={n === total - 1} gutter={gutter}>
-                  <View style={at.step}><T size="row" weight="semi" style={at.fill}>{`${askEnd(r.ask!.how)}, ${clock(r.ask!.at)}.${r.ask!.how === 'yes' && e.live ? ' Carrying on.' : ''}`}</T></View>
+                  <View style={at.step}><T size="row" weight="semi" style={at.fill}>{`${askEnd(r.ask!.how, r.ask!.by)}, ${clock(r.ask!.at)}.${r.ask!.how === 'yes' && r.ask!.by === 'me' && e.live ? ' Carrying on.' : ''}`}</T></View>
                 </Knot>;
           })}
           {fold && (
@@ -185,14 +185,14 @@ export const Turn = memo(function Turn({ line, now, main }: { line: Line; now: n
 });
 /** Small print under a finished reply: who answered, and why it wasn't read. */
 function Notes({ line, pc }: { line: Line; pc: string }) {
-  const s = usePick(a => ({ voice: a.pc.voice, on: a.link.kind === 'connected', old: older(a.link), aloud: a.prefs.readAloud, status: a.voice.status }));
+  const s = usePick(a => ({ voice: a.pc.voice, on: a.link.kind === 'connected', old: older(a.link), aloud: a.prefs.readAloud, silent: a.voice.silent }));
   return (
     <>
       {line.model === 'codex' && <Press onPress={() => push('brain')} style={at.note}><T size="second" color="second">Codex is answering while Claude is unavailable.</T></Press>}
       {s.on && !s.old && !s.voice && <View style={at.note}><T size="second" color="second">{`${pc} replies in text. You can still talk.`}</T></View>}
-      {s.aloud && (s.status === 'loading' || s.status === 'missing') && (
+      {s.aloud && !!s.silent && (
         <Press onPress={() => push('voice')} style={at.note}>
-          <T size="second" color="second">{s.status === 'loading' ? 'Voice is loading. This reply is text only.' : 'This phone has no voice installed.'}</T>
+          <T size="second" color="second">{s.silent === 'loading' ? 'Voice is loading. This reply is text only.' : 'This phone has no voice installed.'}</T>
         </Press>
       )}
     </>

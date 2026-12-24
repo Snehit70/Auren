@@ -29,7 +29,7 @@ const config: ExpoConfig = {
     predictiveBackGestureEnabled: false,
     intentFilters: [
       { action: 'VIEW', category: ['DEFAULT', 'BROWSABLE'], data: [{ scheme: 'auren', host: 'pair' }] },
-      ...(preview ? [{ action: 'VIEW', category: ['DEFAULT', 'BROWSABLE'], data: [{ scheme: 'auren', host: 'demo' }] }] : []),
+      ...(preview ? [{ action: 'VIEW', category: ['DEFAULT'], data: [{ scheme: 'auren', host: 'demo' }] }] : []),
     ],
     blockedPermissions: [
       'android.permission.READ_EXTERNAL_STORAGE',

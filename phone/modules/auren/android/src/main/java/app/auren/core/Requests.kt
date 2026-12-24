@@ -58,7 +58,7 @@ object Requests {
     fun history(days: Int) {
         r.store.history = days
         book.keep = days != 0
-        prune()
+        if (days == 0) clearHistory() else prune()
         r.touch()
     }
 

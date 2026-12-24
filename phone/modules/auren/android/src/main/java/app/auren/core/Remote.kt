@@ -41,7 +41,6 @@ data class Link(
     val lostAt: Long = 0,                // when a working link went, this phone's clock; 0 when none did
     val cert: String = "",               // the certificate that answered instead of the PC's
     val restarted: Boolean = false,      // Auren was restarted while the link was down
-    val api: Int = 0,
     val phones: Int = 0,                 // how many phones that PC knows; 0 when it doesn't say
 )
 
@@ -86,7 +85,7 @@ object Remote {
     /** The PC's clock minus this phone's, in seconds; null when the PC doesn't tell its time. */
     var skew: Double? = null
         private set
-    var connected = false
+    @Volatile var connected = false                    // the microphone's thread sends too
         private set
     /** Whether a page of the app, or the share sheet, is on screen. */
     var visible = false
@@ -99,7 +98,7 @@ object Remote {
     val refusals = LinkedHashMap<String, String>()     // the last change of each that didn't take, and why
     private val setIds = HashMap<String, String>()     // request id -> the setting it changes
 
-    var socket: WebSocket? = null
+    @Volatile var socket: WebSocket? = null
         private set
     @Volatile var host: String? = null                 // the address the open connection uses
         private set
@@ -140,7 +139,7 @@ object Remote {
         scope.launch { Updates.confirm.collect { confirm() } }
         application.registerActivityLifecycleCallbacks(Screens)
         LinkService.checkCut()
-        Phone.look()
+        Phone.init()
         touch()
     }
 
@@ -176,11 +175,11 @@ object Remote {
         private var started = 0
 
         override fun onActivityStarted(activity: Activity) {
+            if (activity !is ShareActivity) Notices.seen()
             if (started++ > 0 || visible) return
             visible = true
             acquire()
             probe()
-            Notices.seen()
             LinkService.sync()
             Phone.look()
             Updates.checkIfDue()
@@ -356,7 +355,7 @@ object Remote {
         val run = m.state.run
         val again = met || link.lostAt > 0
         val restarted = again && run.isNotEmpty() && store.run.isNotEmpty() && run != store.run
-        link = Link("connected", via = pathOf(to, m.via[to].orEmpty()), host = to, restarted = restarted, api = m.api, phones = m.phones)
+        link = Link("connected", via = pathOf(to, m.via[to].orEmpty()), host = to, restarted = restarted, phones = m.phones)
         met = true
         val saved = p.copy(hosts = mergeHosts(p.hosts, m.addrs, to), last = to, name = m.pc.ifBlank { p.name })
         if (saved != p) keep(saved)

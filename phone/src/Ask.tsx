@@ -32,9 +32,11 @@ export function AskSheet() {
     const t = setTimeout(() => {
       const { lines } = useApp.getState();
       const l = Object.values(lines).find(x => x.asks.some(q => q.ask === was.ask));
-      const how = l?.asks.find(q => q.ask === was.ask)?.how ?? (was.until !== null && was.until <= Date.now() + 1500 ? 'late' : '');
-      if (how === 'yes' || how === 'no') return;
-      setOver({ ask: was, how, line: l?.id ?? '' });
+      const end = l?.asks.find(q => q.ask === was.ask);
+      const how = end?.how ?? (was.until !== null && was.until <= Date.now() + 1500 ? 'late' : '');
+      const said = how === 'yes' || how === 'no';
+      if (said && (!end?.by || end.by === 'me')) return;
+      setOver({ ask: was, how: said ? end!.by! : how, line: l?.id ?? '' });
     }, 250);
     return () => clearTimeout(t);
   }, [s.ask, s.up]);
@@ -73,9 +75,8 @@ function Sheet({ ask }: { ask: Ask }) {
     setAwake(false);
     from.current = Date.now();
     down.current = '';
-    box.current = { view: box.current.view, all: 0, y: 0 };
+    box.current = { view: 0, all: 0, y: 0 };
   }
-  useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); }, [seen]);
   const status = ask.answering?.status;
   useEffect(() => { setAwake(false); down.current = ''; }, [status, on]);
   useEffect(() => {
@@ -128,7 +129,8 @@ function Sheet({ ask }: { ask: Ask }) {
         <Animated.View style={pulse}><T size="row" weight="semi" numbers color={time.low || time.over ? 'warn' : 'second'}>{time.text}</T></Animated.View>
       </View>
       {ask.until !== null && !old && <View style={[at.bar, { backgroundColor: c.hair }]}><View style={[at.part, { width: `${part * 100}%`, backgroundColor: time.low ? c.warn : c.second }]} /></View>}
-      <ScrollView ref={scroll} style={[at.shrink, { maxHeight: height * 0.46 }]} contentContainerStyle={at.body} scrollEventThrottle={50}
+      {/* A new one for each question: it starts at the top, and is always measured again. */}
+      <ScrollView key={seen} ref={scroll} style={[at.shrink, { maxHeight: height * 0.46 }]} contentContainerStyle={at.body} scrollEventThrottle={50}
         onLayout={e => { box.current.view = e.nativeEvent.layout.height; measure(); }} onContentSizeChange={(_w, h) => { box.current.all = h; measure(); }}
         onScroll={e => { box.current.y = e.nativeEvent.contentOffset.y; measure(); }}>
         {changed && <T size="second" weight="semi" color="warn">The question changed. Read it again.</T>}
@@ -155,7 +157,7 @@ function Sheet({ ask }: { ask: Ask }) {
         ) : status === 'busy' ? <T size="second" weight="semi" color="warn" style={at.note}>Auren is busy. Your answer didn't go through.</T>
           : time.low ? <T size="second" weight="semi" color="warn" style={at.note}>If it runs out, this won't be done.</T> : null}
         {!ask.complete && <T size="second" weight="semi" style={at.note}>Your PC didn't send the full message. Read it on your PC, or update Auren there.</T>}
-        {ask.carries && ask.complete && !old && <T size="second" color="second" style={at.note}>Yes also covers the same kind of action during this task, for up to five minutes.</T>}
+        {ask.carries > 0 && ask.complete && !old && <T size="second" color="second" style={at.note}>Yes also covers the same kind of action during this task, for up to five minutes.</T>}
       </View>
       {sending && waited >= 15 ? (
         <View style={at.two}>

@@ -229,16 +229,6 @@ class ProtocolTest {
     }
 
     @Test
-    fun `can't reach offers tailscale first and netbird beside it`() {
-        fun labels(ts: Boolean, nb: Boolean) = vpnButtons(ts, nb).map { (if (it.main) "*" else "") + it.label }
-        assertEquals(listOf("*Open Tailscale"), labels(ts = true, nb = false))
-        assertEquals(listOf("*Open NetBird"), labels(ts = false, nb = true))
-        assertEquals(listOf("*Open Tailscale", "Open NetBird"), labels(ts = true, nb = true))
-        assertEquals(listOf("*Get Tailscale", "Get NetBird"), labels(ts = false, nb = false))
-        assertEquals(listOf(TAILSCALE_APP, NETBIRD_APP), vpnButtons(false, false).map { it.pkg })
-    }
-
-    @Test
     fun `a pairing link from a newer pc is told apart from a stray code`() {
         assertTrue(Pairing.tooNew("auren://pair?v=9&hosts=100.92.209.55"))
         assertFalse(Pairing.tooNew("auren://pair?v=1&hosts=100.92.209.55"))

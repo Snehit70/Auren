@@ -101,6 +101,7 @@ class AurenModule : Module() {
         AsyncFunction("wantTalk") { on: Boolean -> Voice.want(on) }.runOnQueue(Queues.MAIN)
         AsyncFunction("browse") { url: String -> Phone.browse(url) }.runOnQueue(Queues.MAIN)
         AsyncFunction("copy") { text: String, secret: Boolean -> Phone.copy(text, secret) }.runOnQueue(Queues.MAIN)
+        AsyncFunction("paste") { -> Phone.paste() }.runOnQueue(Queues.MAIN)
         AsyncFunction("shareText") { text: String -> Phone.shareText(text) }.runOnQueue(Queues.MAIN)
         AsyncFunction("openApp") { id: String -> Phone.openApp(id) }.runOnQueue(Queues.MAIN)
         AsyncFunction("settings") { page: String -> Phone.settings(page) }.runOnQueue(Queues.MAIN)

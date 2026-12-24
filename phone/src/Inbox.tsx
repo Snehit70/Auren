@@ -47,7 +47,7 @@ export const Inbox = memo(function Inbox({ on, scroll }: { on: boolean; scroll: 
   });
   return (
     <SectionList
-      {...scroll} sections={days} keyExtractor={p => p.key} stickySectionHeadersEnabled={false} contentContainerStyle={{ paddingHorizontal: margin, paddingBottom: 24 }}
+      {...scroll} initialNumToRender={12 + Math.ceil((scroll.contentOffset?.y ?? 0) / 72)} sections={days} keyExtractor={p => p.key} stickySectionHeadersEnabled={false} contentContainerStyle={{ paddingHorizontal: margin, paddingBottom: 24 }}
       ListHeaderComponent={s.reset && now - s.reset < 20_000 ? <T size="second" color="second" style={at.note}>{`${s.pc}'s inbox was reset. Getting the new list.`}</T> : null}
       ListEmptyComponent={
         <View>

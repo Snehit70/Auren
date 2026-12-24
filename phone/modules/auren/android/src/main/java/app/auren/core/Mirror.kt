@@ -69,7 +69,7 @@ object Mirror {
             "hosts" to JSONArray(p.hosts), "port" to p.port, "last" to p.last.orEmpty())
         out["link"] = r.link.let {
             obj("kind" to it.kind, "via" to it.via, "host" to it.host, "trying" to it.trying, "lostAt" to it.lostAt,
-                "cert" to it.cert, "restarted" to it.restarted, "api" to it.api, "phones" to it.phones)
+                "cert" to it.cert, "restarted" to it.restarted, "proto" to s.proto, "phones" to it.phones)
         }
         out["pc"] = obj("state" to s.state, "detail" to s.detail, "since" to phoneTime(s.since), "origin" to s.origin.orEmpty(),
             "request" to s.request, "mine" to mine(s), "transcript" to s.transcript, "reply" to s.reply, "tool" to s.tool,

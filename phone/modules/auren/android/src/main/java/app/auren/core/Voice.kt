@@ -313,7 +313,7 @@ object Voice {
         ended = ""
         r.store.turn(Store.HANDS_ON, true)
         ConversationService.start(r.app)
-        if (r.pc.idle && Requests.own == null) {
+        if (r.pc.idle && Requests.own == null && !Questions.waiting) {
             val said = start("hands")
             if (said != "ok") {
                 end("")
@@ -367,7 +367,7 @@ object Voice {
         muted = false
         hush?.cancel()
         if (!hands) return begin()
-        if (!r.pc.idle || Requests.own != null) return "ok"      // it listens once this is over
+        if (!r.pc.idle || Requests.own != null || Questions.waiting) return "ok"      // it listens once this is over
         next?.cancel()
         next = null
         return start("hands")
@@ -455,7 +455,7 @@ object Voice {
     private fun devices(added: Array<out AudioDeviceInfo>) {
         val now = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).lastOrNull { it.type in HEADSETS }
         headset = now?.productName?.toString().orEmpty().ifBlank { if (now != null) "headphones" else "" }
-        if ((hands || reading) && added.any { it.type in HEADSETS }) Mirror.note("headset", headset)
+        if (reading && !hands && added.any { it.type in HEADSETS }) Mirror.note("headset", headset)
         r.touch()
     }
 

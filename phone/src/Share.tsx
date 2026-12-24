@@ -69,6 +69,7 @@ function Sheet({ share: s }: { share: ShareState }) {
     </SheetView>
   );
   const dead = s.step === 'failed' && (s.why === 'size' || s.why === 'read');
+  const empty = s.kind !== 'image' && !words.trim();
   const long = s.kind !== 'image' && words.length > LIMIT;
   const bad = s.step !== 'failed' ? '' : {
     busy: `${name} is busy. Your note is kept.`, offline: `Can't reach ${name}. Your note is kept.`, unknown: `Can't tell whether ${name} got this. Check there before you send it again.`,
@@ -112,7 +113,7 @@ function Sheet({ share: s }: { share: ShareState }) {
           <Button icon="arrows-clockwise" onPress={() => go(s.action)} style={ui.gap24}>Try again</Button>
           <Button kind="quiet" onPress={() => tell(engine().cancelShare())} style={ui.gap12}>Do something else</Button>
         </>
-      ) : (
+      ) : empty ? null : (
         <View style={ui.gap12}>
           {!long && <><Row title="Ask Auren" color="accent" onPress={() => go('ask')} right={<Icon name="arrow-right" color={c.accent} />} /><Hair /></>}
           <Row title="Put on the PC's clipboard" onPress={() => go('clipboard')} />

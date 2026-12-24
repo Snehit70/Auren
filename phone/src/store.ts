@@ -32,17 +32,17 @@ export type App = Snapshot & Mine;
 
 const blank: Snapshot = {
   paired: null,
-  link: { kind: 'connecting', via: '', host: '', trying: false, lostAt: null, cert: '', restarted: false, api: 0, phones: 0 },
+  link: { kind: 'connecting', via: '', host: '', trying: false, lostAt: null, cert: '', restarted: false, proto: 0, phones: 0 },
   pc: { state: 'idle', detail: '', since: 0, origin: '', request: '', mine: false, transcript: '', reply: '', tool: '', silent: false,
     remind: false, steps: [], brain: '', mode: '', effort: '', codexEffort: '', codexModel: '', safety: '', voice: true, voiceName: '',
     mascot: '', version: '', proto: 0, idle: false },
   own: '', stopping: null, fresh: '', ask: null, talk: null,
   hands: { on: false, phase: 'link', muted: false, mutedAt: 0, ended: '', sound: '' },
-  voice: { status: 'missing', silent: false, unplugged: false },
+  voice: { status: 'missing', silent: '', unplugged: false },
   pending: {}, refused: {},
   prefs: { vibration: true, sounds: false, notifyQuestions: true, notifyReplies: true, notifyInbox: true, lockText: false, stay: false,
     readAloud: false, history: 30 },
-  system: { mic: false, camera: false, notify: false, asksNotify: true, battery: false, install: false, tile: false, addsTile: false,
+  system: { mic: false, camera: false, notify: false, asksNotify: true, battery: false, saver: false, install: false, tile: false, addsTile: false,
     cut: false, tailscale: false, netbird: false, id: '', model: '', android: '' },
   inbox: { items: [], seen: 0, resetAt: 0 }, files: {}, pairing: null,
   update: { status: 'unknown', release: null, done: 0, why: '', version: '', here: false, page: '' },
@@ -89,10 +89,10 @@ function change(o: Partial<Snapshot>) {
     if (now && now !== old) {
       // What was being typed before a question can't be mistaken for its answer: it waits, and comes back after.
       Keyboard.dismiss();
-      if (was.draft) Object.assign(next, { aside: was.draft, draft: '' });
+      if (was.draft) Object.assign(next, { aside: was.aside ? join(was.aside, was.draft) : was.draft, draft: '' });
       if (!o.ask?.aside) Object.assign(next, { sheet: null });
     }
-    if (!now && old && was.aside && !was.draft) Object.assign(next, { draft: was.aside, aside: '' });
+    if (!now && old && was.aside && !was.draft) setTimeout(unpark, 0);
   }
   if (o.hands && o.hands.on && !was.hands.on) next.voiceFolded = false;
   if (o.go) setTimeout(() => go(o.go!), 0);
@@ -155,6 +155,7 @@ export function start() {
     chosen: kept.chosen === 'yes', mascot: kept.mascot || 'neri', draft: kept.draft ?? '', told: kept.told === 'yes',
     page: (kept.page as Page) || 'now', raised: kept.raised === 'yes',
   });
+  spared = kept.spared === 'yes';
   tell(loadOlder());
   const app = AppState.addEventListener('change', now => { if (now === 'active') tell(engine().look()); });
   const goal = get().go;
@@ -181,8 +182,23 @@ export function write(draft: string) {
   clearTimeout(saving);
   saving = setTimeout(() => keep('draft', draft), 300);
 }
+/** Bring back what was being typed before a question, once the field is free. */
+function unpark() {
+  const s = get();
+  if (s.ask || s.draft || !s.aside) return;
+  set({ aside: '' });
+  write(s.aside);
+}
 export const setLook = (look: Look) => { set({ look }); keep('look', look); };
 export const setAppearance = (appearance: Appearance) => { set({ appearance }); keep('appearance', appearance); };
+let spared = false;
+/** Battery Saver makes the desk a lighter one while it is on. Said once, ever. */
+export function spare() {
+  if (spared) return;
+  spared = true;
+  keep('spared', 'yes');
+  say('Using a lighter desk to save power.');
+}
 export const setStill = (still: boolean) => { set({ still }); keep('still', still ? 'yes' : ''); };
 export const setMascot = (mascot: string) => { set({ mascot }); keep('mascot', mascot); };
 export const setTold = () => { set({ told: true }); keep('told', 'yes'); };
@@ -269,6 +285,7 @@ export async function send() {
   const r = JSON.parse(await engine().ask(text)) as Asked;
   if (r.id) {
     write('');
+    unpark();
     set({ editing: false, tall: false });
     Keyboard.dismiss();
     if (s.page !== 'conversation' || !s.raised) show('now');

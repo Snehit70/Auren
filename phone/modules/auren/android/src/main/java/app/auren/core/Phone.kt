@@ -3,12 +3,14 @@ package app.auren.core
 import android.Manifest
 import android.app.StatusBarManager
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
 import android.net.Uri
@@ -27,6 +29,14 @@ object Phone {
 
     fun json() = facts
 
+    /** Battery Saver can turn on while the app is open. */
+    fun init() {
+        ContextCompat.registerReceiver(r.app, object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = look()
+        }, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
+        look()
+    }
+
     /** Look again: the app came to the front, or something was just asked for. */
     fun look() {
         val app = r.app
@@ -37,6 +47,7 @@ object Phone {
             "notify" to NotificationManagerCompat.from(app).areNotificationsEnabled(),
             "asksNotify" to (Build.VERSION.SDK_INT >= 33),
             "battery" to power.isIgnoringBatteryOptimizations(app.packageName),
+            "saver" to power.isPowerSaveMode,
             "install" to Updates.canInstall(),
             "tile" to r.store.on(TILE),
             "addsTile" to (Build.VERSION.SDK_INT >= 33),
@@ -89,7 +100,12 @@ object Phone {
         runCatching { r.app.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip) }
     }
 
-    /** One of the VPN apps, by the id [vpnButtons] knows. */
+    /** What was copied, when the user presses Paste. */
+    fun paste(): String = runCatching {
+        r.app.getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.coerceToText(r.app)?.toString()?.trim()?.take(4000)
+    }.getOrNull().orEmpty()
+
+    /** One of the VPN apps. */
     fun openApp(id: String): String {
         if (id !in setOf(TAILSCALE_APP, NETBIRD_APP)) return "noapp"
         return start(r.app.packageManager.getLaunchIntentForPackage(id) ?: return "noapp")

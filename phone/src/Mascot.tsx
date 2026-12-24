@@ -48,7 +48,7 @@ const POSE: Record<Mood, Pose> = {
 export function Mascot({ mood, height, asleep, who }: { mood: Mood; height: number; asleep?: boolean; who?: string }) {
   const picked = useMascot();
   const still = useReducedMotion();
-  const calm = useApp(s => s.still) || still;
+  const calm = useApp(s => s.still || s.system.saver) || still;
   const cast = CAST[who ?? picked];
   const pose = asleep && mood === 'idle' ? 'sleep' : POSE[mood];
   const [src, w, h, foot] = cast.poses[pose];

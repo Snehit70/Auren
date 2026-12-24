@@ -14,7 +14,7 @@ const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
 const t0 = Date.now();
 
-const link = (o: Partial<Link> = {}): Link => ({ kind: 'connected', via: 'wifi', host: '192.168.1.20', trying: false, lostAt: null, cert: '', restarted: false, api: 2, phones: 1, ...o });
+const link = (o: Partial<Link> = {}): Link => ({ kind: 'connected', via: 'wifi', host: '192.168.1.20', trying: false, lostAt: null, cert: '', restarted: false, proto: 2, phones: 1, ...o });
 const pc = (o: Partial<Pc> = {}) => ({ state: 'idle', idle: true, brain: 'claude', mode: 'auto', effort: 'medium', codexEffort: 'medium', codexModel: '', safety: 'ask', voice: true, voiceName: 'Juniper', mascot: 'neri', version: '0.2.0', proto: 2, ...o }) as Pc;
 const FP = '9f2c4e81a07b5d3360cc12ef8a94b7d15e03f6a2c8b94d70e1257fa3bc60d892';
 const paired = { name: 'Studio PC', device: 'a1b2c3', fp: FP, hosts: ['192.168.1.20'], port: 8735, last: t0 };
@@ -43,7 +43,7 @@ const LONG = `Hi Mira,\n\nThanks for the quick turn on the pricing page. Three t
 let asks = 0;
 const ask = (questions: Partial<Question>[], o: object = {}) => ({
   own: 'run', pc: pc({ state: 'working', idle: false, mine: true, detail: 'waiting for your answer', since: t0 }),
-  ask: { ask: `q${asks}`, questions: questions.map(q => ({ question: '', text: '', to: '', app: '', ...q })), complete: true, until: Date.now() + 118_000, carries: true, owner: 'run', aside: false, answering: null, ...o },
+  ask: { ask: `q${asks}`, questions: questions.map(q => ({ question: '', text: '', to: '', app: '', ...q })), complete: true, until: Date.now() + 118_000, carries: 300, owner: 'run', aside: false, answering: null, ...o },
 }) as Partial<Snapshot>;
 const DEL: Partial<Question> = { question: 'Delete the 14 screenshots in Downloads?' };
 const MSG: Partial<Question> = { question: 'Send this message?', to: 'Mira', app: 'WhatsApp', text: LONG };
@@ -68,7 +68,7 @@ const SCENES: Record<string, () => Scene> = {
   working: () => ({ lines: [...past, run({ steps })], on: working }),
   'working-open': () => ({ lines: [...past, run({ steps })], on: working, app: { raised: true } }),
   reply: () => ({ lines: [...past, done({})] }),
-  reading: () => ({ lines: [...past, done({})], on: { voice: { status: 'ready', silent: false, unplugged: false, reading: { id: 'run', from: 0, to: 6, paused: false } } }, app: { raised: true } }),
+  reading: () => ({ lines: [...past, done({})], on: { voice: { status: 'ready', silent: '', unplugged: false, reading: { id: 'run', from: 0, to: 6, paused: false } } }, app: { raised: true } }),
   failed: () => ({ lines: [...past, run({ steps, how: 'failed', why: 'the calendar page did not load', endAt: t0 })] }),
   stopped: () => ({ lines: [...past, run({ steps, how: 'stopped', endAt: t0 })], app: { raised: true } }),
   waiting: () => ({ lines: [...past, run({ how: 'waiting', began: false })], on: off('unreachable') }),
@@ -79,10 +79,10 @@ const SCENES: Record<string, () => Scene> = {
   talk: () => ({ on: talk({ text: 'Find the photo from Friday and' }), level: true }),
   'talk-locked': () => ({ on: talk({ mode: 'locked', text: 'Find the photo from Friday and send it to my phone' }), level: true }),
   hands: () => ({ on: { ...hands({ sound: 'Pixel Buds' }), ...talk({ mode: 'locked', state: 'live' }) }, level: true }),
-  'hands-reply': () => ({ lines: [...past, done({})], on: { ...hands({ phase: 'speaking' }), voice: { status: 'ready', silent: false, unplugged: false, reading: { id: 'run', from: 0, to: 6, paused: false } } } }),
+  'hands-reply': () => ({ lines: [...past, done({})], on: { ...hands({ phase: 'speaking' }), voice: { status: 'ready', silent: '', unplugged: false, reading: { id: 'run', from: 0, to: 6, paused: false } } } }),
   'hands-muted': () => ({ on: hands({ phase: 'muted', muted: true, mutedAt: Date.now() - 20_000 }) }),
   ask: () => ({ lines: asked(), on: ask([DEL]) }),
-  'ask-message': () => ({ lines: asked(), on: ask([MSG]) }),
+  'ask-message': () => ({ lines: asked(), on: ask([MSG], { carries: 0 }) }),
   'ask-several': () => ({ lines: asked(), on: ask([DEL, { question: 'Empty the trash after that?' }, { question: 'Restart the PC when it is done?' }]) }),
   'ask-low': () => ({ lines: asked(), on: ask([DEL], { until: Date.now() + 21_000 }) }),
   'ask-aside': () => ({ lines: asked(), on: ask([DEL], { aside: true }) }),
@@ -99,7 +99,7 @@ const SCENES: Record<string, () => Scene> = {
   unpair: () => ({ app: { sheet: { kind: 'unpair' }, route: ['settings'] } }),
   settings: () => ({ app: { route: ['settings'] } }),
   look: () => ({ app: { route: ['settings', 'look'] } }),
-  voice: () => ({ app: { route: ['settings', 'voice'] }, on: { voice: { status: 'downloading', done: 21.4, total: 66, silent: false, unplugged: false } } }),
+  voice: () => ({ app: { route: ['settings', 'voice'] }, on: { voice: { status: 'downloading', done: 21.4, total: 66, silent: '', unplugged: false } } }),
   brain: () => ({ app: { route: ['settings', 'brain'] } }),
   notifications: () => ({ app: { route: ['settings', 'notifications'] } }),
   safety: () => ({ app: { route: ['settings', 'safety'] } }),
@@ -128,8 +128,8 @@ function pose(url: string) {
   const scene = make();
   const all: Partial<Snapshot> = {
     paired, link: link(), pc: pc(), inbox: { items, seen: 3, resetAt: 0 },
-    system: { mic: true, camera: true, notify: true, asksNotify: true, battery: false, install: false, tile: false, addsTile: true, cut: false, tailscale: false, netbird: false, id: 'app.auren.phone', model: 'Pixel 9', android: '16' },
-    update: { status: 'current', release: null, done: 0, why: '', version: '0.2.0', here: false, page: '' }, voice: { status: 'ready', silent: false, unplugged: false }, ...scene.on,
+    system: { mic: true, camera: true, notify: true, asksNotify: true, battery: false, saver: false, install: false, tile: false, addsTile: true, cut: false, tailscale: false, netbird: false, id: 'app.auren.phone', model: 'Pixel 9', android: '16' },
+    update: { status: 'current', release: null, done: 0, why: '', version: '0.2.0', here: false, page: '' }, voice: { status: 'ready', silent: '', unplugged: false }, ...scene.on,
   };
   const heard: Record<string, ((e: { json: string }) => void)[]> = {};
   const own: Record<string, unknown> = {

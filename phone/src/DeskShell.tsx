@@ -169,11 +169,12 @@ function Slider({ y, id, settle, width, height, head, bare, children }: {
   y: SharedValue<number>; id: Page; settle: (p: Page, dy: number, vy: number) => void; width: number; height: number; head: ReactNode; bare: boolean; children: ReactNode;
 }) {
   const from = useSharedValue(0);
+  const top = useSafeAreaInsets().top + 40;
   const picking = useApp(s => id === 'inbox' && !!s.picked);
   const pan = useMemo(() => Gesture.Pan().activeOffsetY([-10, 10]).failOffsetX([-30, 30])
     .onStart(() => { from.value = y.value; })
-    .onUpdate(e => { y.value = Math.max(40, from.value + e.translationY); })
-    .onEnd(e => { runOnJS(settle)(id, e.translationY, e.velocityY); }), [from, y, settle, id]);
+    .onUpdate(e => { y.value = Math.max(top, from.value + e.translationY); })
+    .onEnd(e => { runOnJS(settle)(id, e.translationY, e.velocityY); }), [from, y, settle, id, top]);
   const move = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
   return (
     <Paper of={id}>

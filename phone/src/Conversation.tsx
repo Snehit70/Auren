@@ -1,6 +1,6 @@
 /** Conversation: every request this phone knows, oldest at the top, the newest where you are. */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, FlatList, StyleSheet, TextInput, View } from 'react-native';
+import { FlatList, StyleSheet, TextInput, View } from 'react-native';
 import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
 import { engine, tell } from './engine';
 import type { Line } from './engine';
@@ -29,7 +29,6 @@ export const Conversation = memo(function Conversation({ on, scroll }: { on: boo
     const all = s.ids.map(i => s.lines[i]).filter((l): l is Line => !!l).reverse();
     return words ? all.filter(l => !l.fresh && `${l.text} ${l.reply}`.toLowerCase().includes(words)) : searching ? [] : all;
   }, [s.ids, s.lines, words, searching]);
-  const mark = useMemo(() => { const i = rows.findIndex(l => l.fresh); return i < 0 ? Infinity : i; }, [rows]);
   const newest = rows[0];
   const last = useRef('');
   const tag = newest ? `${newest.id}/${!!newest.reply}` : '';
@@ -78,7 +77,7 @@ export const Conversation = memo(function Conversation({ on, scroll }: { on: boo
         </View>
       ) : (
         <FlatList ref={list} {...scroll} onScroll={onScroll} scrollEventThrottle={32} inverted={!searching} data={rows} keyExtractor={l => l.id} renderItem={row}
-          extraData={mark} initialNumToRender={6} windowSize={7} keyboardShouldPersistTaps="handled" maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 120 }}
+          initialNumToRender={6 + Math.ceil((scroll.contentOffset?.y ?? 0) / 120)} windowSize={7} keyboardShouldPersistTaps="handled" maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 120 }}
           contentContainerStyle={[{ paddingHorizontal: margin }, searching ? at.found : at.said]} onEndReached={() => { if (s.older) tell(loadOlder()); }} onEndReachedThreshold={1.2} />
       )}
       {far && !searching && (
@@ -95,7 +94,6 @@ function Search() {
   const { margin } = useRoom();
   const find = useApp(s => s.find ?? '');
   const close = () => useApp.setState({ find: null });
-  useEffect(() => { const b = BackHandler.addEventListener('hardwareBackPress', () => { close(); return true; }); return () => b.remove(); }, []);
   return (
     <View style={[at.search, { marginHorizontal: margin, borderBottomColor: c.text }]}>
       <Icon name="magnifying-glass" size={20} color={c.second} />
