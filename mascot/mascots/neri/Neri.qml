@@ -36,6 +36,8 @@ MascotBase {
   implicitHeight: (19 + padTop + 1) * u
   ownDance: true
   routines: 2
+  opacity: 1 - 0.5 * dusk
+  layer.enabled: dusk > 0           // fade as one picture, so overlapping parts don't show through
   reach: 6   // pulled hard, her tentacles leave the box by 1-2 units and her sparks trail further
   hitbox: hit
   bubbleAnchorY: (mood === "thinking" || awaiting ? padTop - 3 : padTop - 0.6) * u
@@ -89,6 +91,7 @@ MascotBase {
   property real sway3: 1              // how much the tentacles ripple
   property real orbit: 0
   property real behind: 0             // spinning: how much of her back we see, 0..1
+  property real dusk: 0               // her light is out, 0..1
   property real dizzy: 0              // lights circle her head, 0..1
   property real halo: -1              // a wave of light going out from her, 0..1 (below 0: none)
   property real pullK: 0              // stretched this much along the way she is pulled
@@ -663,7 +666,7 @@ MascotBase {
     liftL = near(liftL, -0.25 * hear + 0.25 * tug, 8, dt)
     bellY = near(bellY, 0.75 * sorry + 0.95 * sl + 0.35 * dz - 0.5 * peekUp - 0.8 * tugs - 0.35 * hw - 0.25 * ask - 0.35 * D * M.bo + 1.0 * D * M.duck, 9, dt)
     ripple = 0.10 + 0.05 * calm + 0.16 * hear * L + 0.12 * talk * L - 0.05 * sl
-    light = near(light, off ? 0 : mix(0.18 + 0.12 * Math.max(0, -pinch) * amp + (hear + talk) * L * 0.6 + think * (0.25 + 0.25 * Math.sin(now * 3)) + 0.3 * eureka + 0.4 * hw - 0.12 * sl - 0.1 * sorry + typing * (0.15 + 0.25 * rush + 0.45 * peekUp) + D * (0.15 + M.lit), -0.2, D * M.dim), 14, dt)
+    light = near(light, off ? 0 : mix(0.18 + 0.12 * Math.max(0, -pinch) * amp + (hear + talk) * L * 0.6 + think * (0.25 + 0.25 * Math.sin(now * 3)) + 0.3 * eureka + 0.4 * hw - 0.12 * sl - 0.1 * sorry + typing * (0.15 + 0.25 * rush + 0.45 * peekUp) + D * (0.15 + M.lit), -0.4, D * M.dim), 14, dt)
     handLight = near(handLight, off ? 0 : mix(0.2 + 0.55 * typing + 0.6 * talk * L + 0.8 * hw + 0.6 * eureka + 0.5 * ask + 0.3 * mouseW - 0.2 * sl + 0.75 * D, -0.5, D * M.dim), 10, dt)
     rim = D > 0.3 ? M.shine : eureka > 0.02 ? ((now % 6.4) - 4.6) * 1.1 : think > 0.3 ? (now * 0.45 % 1.6) : -1
 
@@ -849,6 +852,8 @@ MascotBase {
     sway3 = near(sway3, 1 - 0.6 * typing - 0.5 * sl - 0.4 * sorry + 0.6 * hw + 0.4 * D, 6, dt)
     orbit += (1.5 + 2.5 * D * M.daze) * dt
     dizzy = D * M.daze
+    dusk = near(dusk, D * M.dim, 18, dt)
+    if (dusk < 0.004) dusk = 0
     halo = D > 0 ? M.halo : -1
   }
   property real catchW: 0
