@@ -6,7 +6,7 @@ import "../../mascot/mascots/common"
 Item {
   width: 200; height: 200
 
-  Component { id: maker; Cries { on: true; property real now: 0; function clock() { return now } } }
+  Component { id: maker; Cries { on: true; outputDelay: 0; property real now: 0; function clock() { return now } } }
 
   TestCase {
     name: "MascotCries"

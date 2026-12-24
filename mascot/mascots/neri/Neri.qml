@@ -85,7 +85,8 @@ MascotBase {
   property real wideE: 0
   property real happyE: 0
   property real sadE: 0
-  readonly property real mouthO: singing ? noteLevel * (song.indexOf("work-") === 0 ? 0.76 : 1) : mouthPose
+  readonly property real mouthO: singing ? noteLevel * (song.indexOf("work-") === 0 ? 0.76 : 1)
+                                      : voiceBox && voiceBox.pending ? 0 : mouthPose
   property real mouthPose: 0
   readonly property real mouthW: singing ? (song === "sleepy" || song === "oops" ? 0.16 : 0.85 - 0.65 * highNote) : mouthWPose
   property real mouthWPose: 0.5

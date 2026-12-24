@@ -116,9 +116,14 @@ systemctl --user restart auren-mascot
 - **Activity phrases:** `src/auren/live.py` turns tool calls into short phrases.
 - While the mascot is on screen with its bubble on, its bubble is the only place for listening, thinking, stopped, replies and errors. Otherwise the daemon shows the same news itself (`src/auren/notice.py`): short statuses on Omarchy's OSD, each with its own icon, and replies and errors as notifications. What Auren does (clicks, drags, typing, opening an app...) also shows on the OSD while the bubble is up.
 - Bubble colours follow the current Omarchy theme (`~/.local/state/omarchy/current/theme/colors.toml`).
-- Neri's sounds: `mascots/common/Cries.qml` decides when and which, `shell.qml` plays `mascots/neri/voices/<voice>/<clip>.flac`
-  with `pw-play`. Every voice has the same 14 clips (`tests/test_neri_voices.py`). They were made with OpenAI's Sound
-  model; most of Mochi's are cut from her first four.
+- **Neri's sounds** follow her movements. A hop or an upcoming keystroke gives `mascots/common/Cries.qml` time
+  to aim the first accent at the move. A swing needs a change of direction. When you let go, her bell compresses
+  on the first note. The timers only limit how often she makes a sound.
+  `shell.qml` starts her mouth, bell and light when `pw-play --verbose` reports streaming. Output devices can add
+  more delay. Listening, speech and switching the voice off cancel both playback and any pending cry.
+  Each voice has the same 14 clips in `mascots/neri/voices/<voice>/`. After editing a FLAC, run
+  `python mascot/mascots/neri/measure-cries.py` with Python 3.12 or later and ffmpeg. It writes the first
+  accent and 20 ms loudness and pitch samples to `voices/Contours.js`.
 - Long bubble text keeps the newest lines visible within a five-line limit. Control hints stay pinned
   below the text. Appended lines slide up; replacement messages appear immediately.
 

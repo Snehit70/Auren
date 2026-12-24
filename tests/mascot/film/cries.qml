@@ -12,8 +12,10 @@ Window {
   readonly property string out: args[args.length - 2]
   property int n: 0
   property int smileEnd: 0
+  property string cue: ""
   Cries {
     id: cries
+    outputDelay: 0
     on: true
     voice: win.args[win.args.length - 1]
     dragging: neri.dragging
@@ -23,7 +25,7 @@ Window {
     function clock() { return win.n / 30 }
     onBounce: { neri.happy = true; neri.jump(); win.smileEnd = win.n + 33 }
     onCry: (name) => {
-      console.warn("clip", win.n, name, gain)
+      win.cue = " clip " + win.n + " " + name + " " + gain
       begin(name)
     }
   }
@@ -76,10 +78,12 @@ Window {
     neri.wSleep = neri.ramp(510, 537, n)
     neri.t += 1 / 30
     var s = neri.s
-    console.warn("pose", n, neri.mouthO.toFixed(3), neri.bodyY.toFixed(3), neri.flare.toFixed(3),
-                neri.light.toFixed(3), neri.bodyTilt.toFixed(2), (s.now - s.enter).toFixed(3))
+    // Keep the slate with the frame. Some builds of qml suppress even console.warn.
+    var slate = [String(n).padStart(4, "0"), neri.mouthO.toFixed(3), neri.bodyY.toFixed(3),
+                 neri.flare.toFixed(3), neri.light.toFixed(3), neri.bodyTilt.toFixed(2), (s.now - s.enter).toFixed(3)].join(" ") + cue
+    cue = ""
     shot.grabToImage(function(r) {
-      if (!r.saveToFile(out + "/" + String(n).padStart(4, "0") + ".jpg")) { Qt.exit(1); return }
+      if (!r.saveToFile(out + "/" + slate + ".jpg")) { Qt.exit(1); return }
       n++
       next()
     })

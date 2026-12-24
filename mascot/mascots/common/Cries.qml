@@ -33,6 +33,9 @@ Item {
   property real due: 0
   property real gain: 1
   readonly property bool busy: pending !== "" || track !== null
+  // CI: about 11 ms to streaming, another 22-32 ms to the monitor (including capture).
+  // Allow one graph cycle after streaming. The frame itself still has to reach the display.
+  property real outputDelay: 0.012
   function clock() { return Date.now() / 1000 }
   function say(name, beat, force) {
     if (still) return
@@ -67,12 +70,13 @@ Item {
   function begin(name) {
     if (still) return
     track = Contours.tracks[voice + "/" + name]
-    start = clock()
+    start = clock() + outputDelay
     clip = name
   }
   function finish() { track = null; clip = ""; loud = accent = 0; pitch = 0.5 }
   function sample() {
     var ms = (clock() - start) * 1000, a = track.samples
+    if (ms < 0) return
     var pos = Math.max(0, (ms - 10) / 20), i = 2 * Math.floor(pos), f = pos - i / 2
     if (i >= a.length) { finish(); return }
     loud = (a[i] * (1 - f) + (a[i + 2] || 0) * f) / 100

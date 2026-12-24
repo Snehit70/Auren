@@ -8,11 +8,20 @@ from pathlib import Path
 folder = Path(sys.argv[1])
 voice = folder.name
 voices = Path(__file__).resolve().parents[3] / "mascot/mascots/neri/voices"
+frames = sorted(folder.glob("*.jpg"))
+print(voice, len(frames), "frames", flush=True)
+with folder.with_suffix(".txt").open("a") as out:
+    for image in frames:
+        pose, _, cue = image.stem.partition(" clip ")
+        if cue:
+            print("clip", cue, file=out)
+        print("pose", pose, file=out)
+        image.rename(folder / (pose.split()[0] + ".jpg"))
 log = folder.with_suffix(".txt").read_text()
 clips = re.findall(r"clip (\d+) ([\w-]+) ([.\d]+)", log)
 print(voice, clips, flush=True)
 expected = ["pet", "lift", "carry", "drop", "work", "done", "question", "oops", "sleepy"]
-if [name.split("-")[0] for _, name, _ in clips] != expected or "Error:" in log or "Unable to assign" in log:
+if len(frames) != 570 or [name.split("-")[0] for _, name, _ in clips] != expected or "Error:" in log or "Unable to assign" in log:
     sys.exit("Wrong cues or QML error. See the film log.")
 cmd = ["ffmpeg", "-loglevel", "error", "-framerate", "30", "-i", str(folder / "%04d.jpg")]
 mix = []
