@@ -4,8 +4,9 @@ import type { ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import type { PressableProps, StyleProp, ViewStyle } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { Easing, FadeIn, FadeOut, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Appear } from './fade';
 import { Icon } from './icons';
 import type { IconName } from './icons';
 import { Plain, T, useColors, useRoom } from './theme';
@@ -160,10 +161,10 @@ function SheetBody({ children, onClose, onSettled, scroll, label }: { children: 
   const pad = { paddingHorizontal: margin + 4, paddingBottom: Math.max(16, inset.bottom + 8) };
   return (
     <View style={StyleSheet.absoluteFill} accessibilityViewIsModal>
-      <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(140)} style={[StyleSheet.absoluteFill, s.shade]}>
+      <Appear ms={180} style={[StyleSheet.absoluteFill, s.shade]}>
         <Pressable style={s.fill} onPress={close} accessibilityLabel="Close" importantForAccessibility={onClose ? 'yes' : 'no'} />
-      </Animated.View>
-      <Animated.View exiting={FadeOut.duration(140)} accessibilityLabel={label}
+      </Appear>
+      <Animated.View accessibilityLabel={label}
         style={[s.sheet, { backgroundColor: c.paper === null && c.dark ? c.raised : c.bg, maxHeight: height - inset.top - 24, maxWidth: 640, width: Math.min(width, 640) }, move]}>
         <GestureDetector gesture={pan}>
           <View style={s.grab}>{onClose && <View style={[s.handle, { backgroundColor: c.second }]} />}</View>

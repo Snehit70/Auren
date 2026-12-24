@@ -4,6 +4,7 @@ import { PermissionsAndroid, ScrollView, StyleSheet, View } from 'react-native';
 import { AskBar } from './Ask';
 import { Bar, whyNot } from './Bar';
 import { engine, tell } from './engine';
+import { Appear } from './fade';
 import { Icon } from './icons';
 import type { IconName } from './icons';
 import { act, busyElsewhere, current, fill, handsFree, openSheet, push, setTold, useApp, useMood, useName, useNow, usePick } from './store';
@@ -14,7 +15,6 @@ import { Node, Turn } from './Turn';
 import { Do, Hair, IconButton, Press } from './ui';
 import { HandsBar } from './Voice';
 import { ACT, busy, end, handsEnded, older, plural, span, stepWords, wire } from './words';
-import Animated, { FadeIn } from 'react-native-reanimated';
 import type { Scroll } from './scroll';
 
 export const Now = memo(function Now({ on, scroll }: { on: boolean; scroll: Scroll }) {
@@ -170,7 +170,7 @@ function Rows() {
     <Notice icon="speaker-high" title={s.pc.silent ? `Showing a reply on ${name}` : `Speaking on ${name}`} acts={[['Stop speaking', () => tell(engine().stop('desk'))]]} />
   );
   // It comes into view once the folders have made room for it.
-  return row && <Animated.View entering={FadeIn.delay(180).duration(140)} style={[at.rows, { paddingHorizontal: margin, borderTopColor: c.hair }]}>{row}</Animated.View>;
+  return row && <Appear delay={180} style={[at.rows, { paddingHorizontal: margin, borderTopColor: c.hair }]}>{row}</Appear>;
 }
 /** Everything at the foot of a page, in the order it matters. */
 export function Foot({ typing }: { typing: boolean }) {

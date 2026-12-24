@@ -2,7 +2,8 @@
 import { useEffect } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import type { ImageSourcePropType } from 'react-native';
-import Animated, { cancelAnimation, Easing, FadeIn, FadeOut, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
+import { Swap } from './fade';
 import { useApp } from './store';
 import type { Mood } from './words';
 
@@ -64,10 +65,10 @@ export function Mascot({ mood, height, asleep, who }: { mood: Mood; height: numb
   const breathe = useAnimatedStyle(() => ({ transform: [{ translateY: -y.value * height * 0.018 }, { scaleY: 1 + y.value * 0.012 }] }));
   return (
     <View style={{ width: height * 0.84, height }} pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants">
-      <Animated.View key={(who ?? picked) + pose} entering={FadeIn.duration(160)} exiting={FadeOut.duration(160)}
+      <Swap id={(who ?? picked) + pose} ms={160} away={160}
         style={[at.pose, { width: w * k, height: h * k, bottom: -cast.drop * k, left: height * 0.42 - foot * w * k }]}>
         <Animated.View style={[StyleSheet.absoluteFill, breathe]}><Image source={src} fadeDuration={0} style={{ width: w * k, height: h * k }} /></Animated.View>
-      </Animated.View>
+      </Swap>
     </View>
   );
 }

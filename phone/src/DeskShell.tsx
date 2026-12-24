@@ -4,12 +4,13 @@ import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { FadeIn, interpolate, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { interpolate, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import type { SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TallField, useKeys } from './Bar';
 import { Conversation } from './Conversation';
 import { Desk, FLOOR, PLATE } from './Desk';
+import { Appear } from './fade';
 import { Folder, notch } from './Folder';
 import { Icon } from './icons';
 import type { IconName } from './icons';
@@ -213,12 +214,12 @@ function Show({ on, style, children }: { on: boolean; style: object; children: R
 /** What a raised folder can do, on the right under its tab. */
 function Tools({ of, top, margin }: { of: Page; top: number; margin: number }) {
   const picking = useApp(s => of === 'inbox' && !!s.picked);
-  if (picking) return <Animated.View entering={FadeIn.duration(140)} style={[at.tools, { top, left: margin, right: margin - 12 }]}><Picking /></Animated.View>;
+  if (picking) return <Appear style={[at.tools, { top, left: margin, right: margin - 12 }]}><Picking /></Appear>;
   return (
-    <Animated.View entering={FadeIn.duration(140)} style={[at.tools, { top, right: margin - 14 }]}>
+    <Appear style={[at.tools, { top, right: margin - 14 }]}>
       {of === 'conversation' && <IconButton name="magnifying-glass" label="Search" onPress={() => useApp.setState({ find: '' })} />}
       <IconButton name="dots-three-vertical" weight={1} label={of === 'inbox' ? 'Inbox options' : 'Conversation options'} onPress={() => openSheet({ kind: of === 'inbox' ? 'inboxMenu' : 'conversationMenu' })} />
-    </Animated.View>
+    </Appear>
   );
 }
 

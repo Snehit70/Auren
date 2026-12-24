@@ -1,8 +1,9 @@
 /** The miniature desk: what the PC is doing, told by the lamp, the monitor, the speaker and the mascot. Never by them alone. */
 import { memo, useEffect, useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
-import Animated, { cancelAnimation, Easing, FadeIn, FadeInUp, FadeOut, runOnJS, useAnimatedProps, useAnimatedStyle, useFrameCallback, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, Easing, runOnJS, useAnimatedProps, useAnimatedStyle, useFrameCallback, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { Swap } from './fade';
 import { ICONS } from './icons.data';
 import type { IconName } from './icons';
 import { Mascot } from './Mascot';
@@ -46,20 +47,18 @@ export const Desk = memo(function Desk({ width, dark, mood, tool = '', run = tru
   const at = (x: number, y: number, w: number, h: number) => ({ position: 'absolute' as const, left: x * k, top: y * k, width: w * k, height: h * k });
   return (
     <View style={full} pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants">
-      <Animated.View key={plate} entering={FadeIn.duration(500)} exiting={FadeOut.delay(300).duration(300)} style={StyleSheet.absoluteFill}>
+      <Swap id={plate} ms={500} hold={500} style={StyleSheet.absoluteFill}>
         <Plate src={ART[plate]} size={full} above={above} />
         <Ground color={FLOOR[plate]} style={at(0, 540, PLATE.w, 80)} />
-      </Animated.View>
-      {mood === 'asking' && (
-        <Animated.View entering={FadeIn} exiting={FadeOut} style={at(127, 200, 300, 210)}>
-          <Svg width="100%" height="100%" viewBox="0 0 300 210">
-            <Defs><RadialGradient id="pool" cx="50%" cy="50%" rx="50%" ry="50%"><Stop offset="0" stopColor="#FFC25A" stopOpacity={0.62} /><Stop offset="1" stopColor="#FFC25A" stopOpacity={0} /></RadialGradient></Defs>
-            <Ellipse cx={150} cy={118} rx={150} ry={92} fill="url(#pool)" />
-          </Svg>
-        </Animated.View>
-      )}
-      {s.letter && <Animated.View entering={FadeInUp.duration(360)} exiting={FadeOut} style={at(140.75, 415.25, 86.5, 52.5)}><Image source={require('../assets/art/envelope.webp')} style={ui.fill} resizeMode="stretch" /></Animated.View>}
-      {s.print && <Animated.View entering={FadeInUp.duration(360).delay(90)} exiting={FadeOut} style={at(212, 399.25, 86.5, 61.75)}><Image source={require('../assets/art/print.webp')} style={ui.fill} resizeMode="stretch" /></Animated.View>}
+      </Swap>
+      <Swap id={mood === 'asking' ? 'pool' : ''} ms={300} away={300} style={at(127, 200, 300, 210)}>
+        <Svg width="100%" height="100%" viewBox="0 0 300 210">
+          <Defs><RadialGradient id="pool" cx="50%" cy="50%" rx="50%" ry="50%"><Stop offset="0" stopColor="#FFC25A" stopOpacity={0.62} /><Stop offset="1" stopColor="#FFC25A" stopOpacity={0} /></RadialGradient></Defs>
+          <Ellipse cx={150} cy={118} rx={150} ry={92} fill="url(#pool)" />
+        </Svg>
+      </Swap>
+      <Swap id={s.letter ? 'letter' : ''} ms={360} from={-25} away={300} style={at(140.75, 415.25, 86.5, 52.5)}><Image source={require('../assets/art/envelope.webp')} style={ui.fill} resizeMode="stretch" /></Swap>
+      <Swap id={s.print ? 'print' : ''} ms={360} delay={90} from={-25} away={300} style={at(212, 399.25, 86.5, 61.75)}><Image source={require('../assets/art/print.webp')} style={ui.fill} resizeMode="stretch" /></Swap>
       <Animated.View style={[StyleSheet.absoluteFill, unlit]}>
         <Plate src={ART.off} size={full} above={above} />
         <Ground color={FLOOR.off} style={at(0, 540, PLATE.w, 80)} />

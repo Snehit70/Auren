@@ -5,10 +5,11 @@ import type { ReactNode } from 'react';
 import { BackHandler, StyleSheet, View } from 'react-native';
 import type { GestureResponderEvent } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import Animated, { FadeIn, FadeOut, ReducedMotionConfig, ReduceMotion } from 'react-native-reanimated';
+import { ReducedMotionConfig, ReduceMotion } from 'react-native-reanimated';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AskSheet } from './Ask';
 import { DeskShell } from './DeskShell';
+import { Appear, Swap } from './fade';
 import { touch } from './guard';
 import { Choose, Pair, suggest, Welcome } from './Pair';
 import { PlainShell } from './PlainShell';
@@ -69,11 +70,11 @@ function Pages() {
         {first === 'welcome' ? <Welcome /> : first === 'choose' && !trying ? <Choose /> : first === 'simple' ? <PlainShell /> : first === 'companion' ? <DeskShell /> : null}
       </View>
       {s.n > 0 && (
-        <Animated.View key={top} entering={FadeIn.duration(140)} style={[StyleSheet.absoluteFill, { backgroundColor: c.bg }]}>
+        <Appear key={top} style={[StyleSheet.absoluteFill, { backgroundColor: c.bg }]}>
           {top.startsWith('pair:') ? <Pair page={top} /> : <Settings page={top} />}
-        </Animated.View>
+        </Appear>
       )}
-      {s.viewer && <Plain><Viewer ids={s.viewer} /></Plain>}
+      <Swap id={s.viewer ? 'viewer' : ''} ms={180} style={StyleSheet.absoluteFill}>{s.viewer && <Plain><Viewer ids={s.viewer} /></Plain>}</Swap>
       <Sheets />
       <AskSheet />
       <Toast />
@@ -85,18 +86,16 @@ const tellSuggest = (scale: number) => { suggest(scale).catch(() => undefined); 
 /** What just happened, for a few seconds, over the button bar. */
 function Toast() {
   const toast = useApp(s => s.toast);
-  return toast && <Plain><Pop key={toast.n} toast={toast} /></Plain>;
+  const inset = useSafeAreaInsets();
+  return <Swap id={toast ? `${toast.n}` : ''} touch="box-none" style={[at.toast, { bottom: inset.bottom + 88 }]}>{toast && <Plain><Pop toast={toast} /></Plain>}</Swap>;
 }
 function Pop({ toast }: { toast: NonNullable<ReturnType<typeof useApp.getState>['toast']> }) {
   const c = useLook();
-  const inset = useSafeAreaInsets();
   return (
-    <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(140)} pointerEvents="box-none" style={[at.toast, { bottom: inset.bottom + 88 }]}>
-      <View style={[at.pop, { backgroundColor: c.dark ? '#F1F4F8' : '#10151D' }]}>
-        <T size="second" weight="semi" tint={c.dark ? '#10151D' : '#FFFFFF'} style={at.shrink}>{toast.text}</T>
-        {toast.act && <Undo act={toast.act} dark={c.dark} />}
-      </View>
-    </Animated.View>
+    <View style={[at.pop, { backgroundColor: c.dark ? '#F1F4F8' : '#10151D' }]}>
+      <T size="second" weight="semi" tint={c.dark ? '#10151D' : '#FFFFFF'} style={at.shrink}>{toast.text}</T>
+      {toast.act && <Undo act={toast.act} dark={c.dark} />}
+    </View>
   );
 }
 const Undo = ({ act, dark }: { act: { label: string; run: () => void }; dark: boolean }) => (

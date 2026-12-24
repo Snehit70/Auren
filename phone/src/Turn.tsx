@@ -2,9 +2,10 @@
 import { memo, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, { cancelAnimation, FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import Svg, { Line as Stroke } from 'react-native-svg';
 import type { Line, Step } from './engine';
+import { Appear } from './fade';
 import { Icon } from './icons';
 import type { IconName } from './icons';
 import { Attached } from './Items';
@@ -83,14 +84,14 @@ function StepRow({ step, line, n, of, first, last, gutter, simple, mark }: { ste
   const time = stepTime(step, line);
   const words = stepWords(step);
   return (
-    <Animated.View entering={fresh && !still ? FadeInDown.duration(240) : undefined}>
+    <Appear ms={fresh && !still ? 240 : 0} from={fresh && !still ? 25 : 0}>
       <Knot node={node} mark={mark} first={first} last={last} gutter={gutter} label={`Step ${n} of ${of}, ${words}, ${running ? 'running' : step.how === 'failed' ? 'failed' : 'done'}`}>
         <View style={[at.step, simple && at.stack, !!mark && at.beside]}>
           <T size="row" weight={running || simple ? 'bold' : 'regular'} color={mark ? 'accent' : 'text'} style={simple ? undefined : at.fill}>{words}</T>
           {!!time && <T size="second" color="second" numbers style={simple ? undefined : at.time}>{time}</T>}
         </View>
       </Knot>
-    </Animated.View>
+    </Appear>
   );
 }
 

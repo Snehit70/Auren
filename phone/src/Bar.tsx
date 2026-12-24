@@ -2,9 +2,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, StyleSheet, TextInput, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { FadeIn, FadeOut, makeMutable, useAnimatedStyle, withTiming } from 'react-native-reanimated';
+import Animated, { makeMutable, useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import { create } from 'zustand';
 import { engine, tell } from './engine';
+import { Swap } from './fade';
 import { touch, useGuard } from './guard';
 import { Icon } from './icons';
 import type { IconName } from './icons';
@@ -256,7 +257,7 @@ function TalkButton() {
         collapsable={false} style={at.talkBox}>
         <View style={[at.talk, { backgroundColor: outline ? 'transparent' : c.talk, borderColor: outline ? c.second : c.ring, borderWidth: outline ? 2 : c.paper === 'now' || !c.paper ? 0 : 2.5 }, off && at.dim]}>
           {s.stopping || role === 'wait' ? <Spin color={c.onTalk} size={24} />
-            : <Animated.View key={f.icon} entering={FadeIn.duration(140)} exiting={FadeOut.duration(100)}><Icon name={f.icon} size={28} weight={2} color={outline ? c.text : c.onTalk} /></Animated.View>}
+            : <Swap id={f.icon} away={100} style={[StyleSheet.absoluteFill, at.mid]}><Icon name={f.icon} size={28} weight={2} color={outline ? c.text : c.onTalk} /></Swap>}
         </View>
       </View>
     </GestureDetector>
@@ -283,6 +284,6 @@ const at = StyleSheet.create({
   above: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 8 }, head: { flexDirection: 'row', alignItems: 'center', minHeight: 52 },
   whole: { flex: 1, fontSize: 18, lineHeight: 27, textAlignVertical: 'top', paddingTop: 4, paddingBottom: 16 },
   hint: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  talkBox: { width: 56, height: 56 }, talk: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' }, dim: { opacity: 0.45 },
+  talkBox: { width: 56, height: 56 }, mid: { alignItems: 'center', justifyContent: 'center' }, talk: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' }, dim: { opacity: 0.45 },
   phones: { width: 48, height: 56, alignItems: 'center', justifyContent: 'center' },
 });

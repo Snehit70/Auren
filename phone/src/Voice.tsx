@@ -1,9 +1,10 @@
 /** What you say while you say it, and hands-free. The shell puts it on the Now paper or on the page. */
 import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import Animated, { FadeIn, useAnimatedStyle } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { slide, useHold } from './Bar';
 import { engine, tell } from './engine';
+import { Appear } from './fade';
 import { useGuard } from './guard';
 import { Icon } from './icons';
 import type { IconName } from './icons';
@@ -103,7 +104,7 @@ function Waiting() {
 function Sound({ name }: { name: string }) {
   const [on, set] = useState(true);
   useEffect(() => { set(true); const t = setTimeout(() => set(false), 3000); return () => clearTimeout(t); }, [name]);
-  return on ? <Animated.View entering={FadeIn}><T size="second" weight="semi" center>{`Using ${name}`}</T></Animated.View> : null;
+  return on ? <Appear ms={300}><T size="second" weight="semi" center>{`Using ${name}`}</T></Appear> : null;
 }
 
 /** Mute, one big button, End. They never move; only what the big one does changes, and then it waits before it listens. */

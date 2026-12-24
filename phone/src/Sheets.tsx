@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { ConversationMenu } from './Conversation';
 import { engine, tell } from './engine';
+import { Swap } from './fade';
 import { InboxMenu } from './Inbox';
 import { remove } from './Items';
 import { Dot } from './Settings';
@@ -20,7 +21,7 @@ const START = 'systemctl --user start auren';
 
 export function Sheets() {
   const sheet = useApp(s => s.sheet);
-  return sheet && <One key={sheet.kind} sheet={sheet} />;
+  return <Swap id={sheet?.kind ?? ''} ms={0} style={StyleSheet.absoluteFill}>{sheet && <One sheet={sheet} />}</Swap>;
 }
 function One({ sheet }: { sheet: Sheet }): ReactNode {
   const name = useName();

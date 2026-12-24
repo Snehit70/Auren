@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { FlatList, Image, ScrollView, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { FadeIn, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { engine, tell } from './engine';
 import type { Item } from './engine';
@@ -49,7 +49,7 @@ function Sheet({ list }: { list: Item[] }) {
   );
   const all = list.length > 1 && item.file;
   return (
-    <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(140)} accessibilityViewIsModal
+    <View accessibilityViewIsModal
       style={[StyleSheet.absoluteFill, { backgroundColor: c.bg, paddingTop: inset.top }]}>
       <View style={at.top}>
         <IconButton name="arrow-left" label="Back" onPress={close} />
@@ -80,7 +80,7 @@ function Sheet({ list }: { list: Item[] }) {
           act('share-network', 'Share', () => (all ? tell(engine().shareItems(list.map(i => i.id))) : share(item))),
         ]}
       </View>
-    </Animated.View>
+    </View>
   );
 }
 function Picture({ item, width, height, pc }: { item: Item; width: number; height: number; pc: string }) {
