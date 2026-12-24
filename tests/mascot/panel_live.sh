@@ -6,9 +6,10 @@ repo=$(cd "$(dirname "$0")/../.." && pwd); out=$1; mkdir -p "$out"
 export HOME=$(mktemp -d) QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 QS_DISABLE_CRASH_HANDLER=1 QT_QUICK_BACKEND=software
 unset XDG_CONFIG_HOME XDG_STATE_HOME XDG_DATA_HOME
 export PATH=$OMARCHY_PATH/bin:$PATH
-mkdir -p "$HOME"/.config/{auren,omarchy/plugins} "$HOME"/.local/{state/auren,share/auren} "$XDG_RUNTIME_DIR/auren"
+mkdir -p "$HOME"/.config/{auren,omarchy/plugins} "$HOME"/.local/{state/auren,state/omarchy/current,share/auren} "$XDG_RUNTIME_DIR/auren"
 ln -s "$repo/omarchy-plugin" "$HOME/.config/omarchy/plugins/kvm404.auren"
 ln -s "$repo/mascot" "$HOME/.local/share/auren/mascot"
+ln -s "$OMARCHY_PATH/themes/tokyo-night" "$HOME/.local/state/omarchy/current/theme"
 prefs=$HOME/.config/auren/mascot.json
 echo '{"mascot": "neri"}' > "$prefs"
 bash -c 'exec -a auren sleep 600' & daemon=$!
@@ -16,6 +17,7 @@ echo "{\"state\": \"idle\", \"detail\": \"\", \"pid\": $daemon}" > "$XDG_RUNTIME
 jq -n '{version: 1, bar: {position: "top", layout: {left: [], centerBegin: [], center: [{id: "omarchy.clock", format: "HH:mm"}], centerEnd: [], right: [{id: "kvm404.auren"}]}}, plugins: []}' \
   > "$HOME/.config/omarchy/shell.json"
 
+wtype -s 600000 & keyboard=$!      # a keyboard that stays plugged in: one that comes and goes takes the focus with it
 quickshell -p "$OMARCHY_PATH/shell" > "$out/shell.log" 2>&1 & shell=$!
 ask() { quickshell ipc -p "$OMARCHY_PATH/shell" call -- "$@"; }
 for _ in $(seq 60); do ask kvm404.auren open > /dev/null 2>&1 && break; sleep 0.5; done
@@ -30,7 +32,7 @@ key Down Right; check "a bit louder" '.neriVolume == 0.65'
 key Up Right Return; check "off" '.neriVoice == "off"'
 grim "$out/4-off.png"
 key Down Return; check "the row after it is still the speech bubble" '.bubble == false'
-kill $shell $daemon
-grep -i "kvm404\|omarchy-plugin\|error" "$out/shell.log" | head -40
+kill $shell $daemon $keyboard
+grep "kvm404" "$out/shell.log" | head -40
 grep -q "Panel.qml.*\(TypeError\|ReferenceError\|Unable to assign\|Cannot\)" "$out/shell.log" && failed=1
 exit $failed
