@@ -196,7 +196,8 @@ export function end(l: Line, s: { pc: string; connected: boolean; now: number; s
     case 'nothing': return e("Didn't hear anything.");
     case 'no': return e("You said no, so this wasn't done.", steps);
     case 'late': return e("Time ran out. This wasn't done.", steps, 'warn', 'hollow', ['reask']);
-    case 'gone': return e('Auren restarted, so that question is gone.', `Check ${s.pc} before you ask again.`, 'warn', 'dashed', ['edit']);
+    // An older PC doesn't say why, so this claims no more than that it closed.
+    case 'gone': return e(`That question was closed on ${s.pc}.`, 'Check there to see if it was done.', 'warn', 'dashed', ['edit']);
     case 'answeredDesk': return e(/phone/i.test(l.why) ? 'Answered on another phone.' : 'Answered at the desk.');
     case 'unsure': return e(`We couldn't tell if ${s.pc} got this.`, 'Check before sending again.', 'warn', 'dashed', ['anyway', 'edit']);
     case 'lost': return e('The reply was lost.', 'It may have run, so check before you repeat it.', 'warn', 'dashed', ['anyway', 'edit']);

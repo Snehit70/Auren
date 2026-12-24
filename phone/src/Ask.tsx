@@ -194,7 +194,7 @@ function Closed({ over, onClose }: { over: Over; onClose: () => void }) {
   const line = useApp(s => s.lines[over.line]);
   const simple = useApp(s => s.look === 'simple');
   const words = over.how === 'late' ? ["Time ran out. This wasn't done.", line?.steps.length ? 'Earlier steps stay done.' : '']
-    : over.how === 'gone' ? ['Auren restarted, so that question is gone.', ''] : [/phone/i.test(over.how) ? 'Answered on another phone.' : over.how ? 'Answered at the desk.' : "That question isn't open any more.", ''];
+    : over.how === 'gone' ? ['That question was closed on your PC.', 'Check there to see if it was done.'] : [/phone/i.test(over.how) ? 'Answered on another phone.' : over.how ? 'Answered at the desk.' : "That question isn't open any more.", ''];
   return (
     <SheetView label={words[0]} plain={simple} onClose={onClose}>
       <T size="title" weight="bold" color={over.how === 'late' ? 'warn' : 'text'}>{words[0]}</T>
