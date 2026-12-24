@@ -49,6 +49,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - run: pacman -Syu --noconfirm --needed git quickshell qt6-wayland sway mesa python procps-ng ttf-dejavu
+      - run: setcap -r /usr/bin/sway            # a container may not run a program that asks for extra rights
       - uses: actions/checkout@v4
       - run: /usr/lib/qt6/bin/qmlformat omarchy-plugin/Panel.qml > /dev/null      # it needs Omarchy's shell to run: only read it here
       - run: |
@@ -56,6 +57,7 @@ jobs:
           echo "output * resolution 1920x1080" > sway.conf
           WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway -c sway.conf > sway.log 2>&1 &
           for i in $(seq 50); do ls "$XDG_RUNTIME_DIR"/wayland-? 2>/dev/null && break; sleep 0.2; done
+          ls "$XDG_RUNTIME_DIR"/wayland-? || { cat sway.log; exit 1; }
           export WAYLAND_DISPLAY=$(basename "$(ls "$XDG_RUNTIME_DIR"/wayland-? | head -1)")
           timeout 180 python tests/mascot/cries_live.py || { tail -20 sway.log; exit 1; }
         shell: bash

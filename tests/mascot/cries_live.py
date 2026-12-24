@@ -52,7 +52,7 @@ def expect(what, *patterns, within=4.0):
         time.sleep(within)
     new = lines()[seen:]
     seen += len(new)
-    good = len(new) == len(patterns) and all(re.search(p + r"\.flac$", got) for p, got in zip(patterns, new))
+    good = len(new) == len(patterns) and all(re.search(p + r"\.flac$", got) for p, got in zip(patterns, new, strict=True))
     print("ok  " if good else "FAIL", what, [n.split("/voices/")[-1] for n in new], flush=True)
     failures.extend([] if good else [what])
 
