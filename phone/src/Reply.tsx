@@ -96,10 +96,8 @@ function copy(text: string) {
 /** Copy, read aloud and share. While this reply is being read, pause and stop take their place. */
 export function ReplyActions({ id, text }: { id: string; text: string }) {
   const { reading, status, idle } = usePick(s => ({ reading: s.voice.reading?.id === id ? s.voice.reading : null, status: s.voice.status, idle: !s.talk && !s.hands.on }));
-  const c = useColors();
   if (reading) return (
     <View style={at.acts}>
-      <View style={at.saying}><Icon name="speaker-high" size={20} color={c.second} /><T size="second" color="second" accessibilityLiveRegion="polite">{reading.paused ? 'Paused' : 'Reading aloud'}</T></View>
       <Do icon={reading.paused ? 'play' : 'pause'} color="text" onPress={() => tell(engine().reading(reading.paused ? 'resume' : 'pause'))}>{reading.paused ? 'Go on' : 'Pause'}</Do>
       <Do icon="stop" color="text" onPress={() => tell(engine().reading('stop'))}>Stop reading</Do>
     </View>
@@ -127,5 +125,5 @@ const at = StyleSheet.create({
   tr: { flexDirection: 'row' }, td: { width: 148, paddingVertical: 8, paddingRight: 12 }, head: { marginTop: 6 },
   item: { flexDirection: 'row' }, mark: { minWidth: 22 }, quote: { borderLeftWidth: 3, paddingLeft: 12 }, cut: { maxHeight: TALL, overflow: 'hidden' },
   acts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 22, marginTop: 4 },
-  act: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 7 }, saying: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48 },
+  act: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 7 },
 });

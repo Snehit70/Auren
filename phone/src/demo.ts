@@ -39,13 +39,15 @@ const run = (o: Partial<Line>): Partial<Line> => ({ id: 'run', at: t0 - 24_000, 
 const steps = [step('calendar', 'reading your calendar', 'read your calendar', 'done', 21_000), step('calendar', 'finding a free hour', 'found a free hour', 'done', 14_000), step('browser', 'moving the design review', 'moved the design review', 'running', 5000)];
 const working = { own: 'run', pc: pc({ state: 'working', idle: false, mine: true, detail: 'moving the design review', tool: 'browser', since: t0 - 5000, origin: 'phone:a1b2c3', request: 'Check' }) };
 const LONG = `Hi Mira,\n\nThanks for the quick turn on the pricing page. Three things before Friday:\n\n${Array.from({ length: 12 }, (_, i) => `${i + 1}. The ${['headline', 'table', 'footnote'][i % 3]} on section ${i + 1} should match what we agreed in the call, including the new yearly price and the note about taxes.`).join('\n')}\n\nCan you confirm by Wednesday?\n\nSnehit`.replace('Snehit', 'Sam');
+/** Each scene's question is a new one, so an answer to the last isn't taken for this. */
+let asks = 0;
 const ask = (questions: Partial<Question>[], o: object = {}) => ({
   own: 'run', pc: pc({ state: 'working', idle: false, mine: true, detail: 'waiting for your answer', since: t0 }),
-  ask: { ask: 'q1', questions: questions.map(q => ({ question: '', text: '', to: '', app: '', ...q })), complete: true, until: Date.now() + 118_000, carries: true, owner: 'run', aside: false, answering: null, ...o },
+  ask: { ask: `q${asks}`, questions: questions.map(q => ({ question: '', text: '', to: '', app: '', ...q })), complete: true, until: Date.now() + 118_000, carries: true, owner: 'run', aside: false, answering: null, ...o },
 }) as Partial<Snapshot>;
 const DEL: Partial<Question> = { question: 'Delete the 14 screenshots in Downloads?' };
 const MSG: Partial<Question> = { question: 'Send this message?', to: 'Mira', app: 'WhatsApp', text: LONG };
-const asked = [run({ steps: steps.slice(0, 2), how: 'asked', asks: [{ ask: 'q1', question: '', how: '', at: t0 }] })];
+const asked = () => [run({ steps: steps.slice(0, 2), how: 'asked', asks: [{ ask: `q${asks}`, question: '', how: '', at: t0 }] })];
 const talk = (o: object) => ({ talk: { id: 't', mode: 'hold', state: 'listening', text: '', since: Date.now() - 4000, ...o } }) as Partial<Snapshot>;
 const hands = (o: object) => ({ hands: { on: true, phase: 'listening', muted: false, mutedAt: 0, ended: '', sound: '', ...o } }) as Partial<Snapshot>;
 const done = (o: Partial<Line>) => run({ how: 'replied', endAt: t0 - 9000, replyAt: t0 - 9000, steps: steps.map(s => ({ ...s, how: 'done' as const })), reply: "Moved. The design review is now at **3:00 pm**, and Mira has been told.", ...o });
@@ -76,14 +78,14 @@ const SCENES: Record<string, () => Scene> = {
   tall: () => ({ app: { draft: LONG, tall: true, raised: true } }),
   talk: () => ({ on: talk({ text: 'Find the photo from Friday and' }), level: true }),
   'talk-locked': () => ({ on: talk({ mode: 'locked', text: 'Find the photo from Friday and send it to my phone' }), level: true }),
-  hands: () => ({ on: hands({ sound: 'Pixel Buds' }), level: true }),
+  hands: () => ({ on: { ...hands({ sound: 'Pixel Buds' }), ...talk({ mode: 'locked', state: 'live' }) }, level: true }),
   'hands-reply': () => ({ lines: [...past, done({})], on: { ...hands({ phase: 'speaking' }), voice: { status: 'ready', silent: false, unplugged: false, reading: { id: 'run', from: 0, to: 6, paused: false } } } }),
   'hands-muted': () => ({ on: hands({ phase: 'muted', muted: true, mutedAt: Date.now() - 20_000 }) }),
-  ask: () => ({ lines: asked, on: ask([DEL]) }),
-  'ask-message': () => ({ lines: asked, on: ask([MSG]) }),
-  'ask-several': () => ({ lines: asked, on: ask([DEL, { question: 'Empty the trash after that?' }, { question: 'Restart the PC when it is done?' }]) }),
-  'ask-low': () => ({ lines: asked, on: ask([DEL], { until: Date.now() + 21_000 }) }),
-  'ask-aside': () => ({ lines: asked, on: ask([DEL], { aside: true }) }),
+  ask: () => ({ lines: asked(), on: ask([DEL]) }),
+  'ask-message': () => ({ lines: asked(), on: ask([MSG]) }),
+  'ask-several': () => ({ lines: asked(), on: ask([DEL, { question: 'Empty the trash after that?' }, { question: 'Restart the PC when it is done?' }]) }),
+  'ask-low': () => ({ lines: asked(), on: ask([DEL], { until: Date.now() + 21_000 }) }),
+  'ask-aside': () => ({ lines: asked(), on: ask([DEL], { aside: true }) }),
   offline: () => ({ on: off('unreachable') }),
   'offline-open': () => ({ on: off('unreachable'), app: { raised: true } }),
   link: () => ({ app: { sheet: { kind: 'link' } } }),
@@ -122,6 +124,7 @@ function pose(url: string) {
   const make = SCENES[name];
   if (!make) return;
   const q = Object.fromEntries(query.split('&').map(p => p.split('=')));
+  asks += 1;
   const scene = make();
   const all: Partial<Snapshot> = {
     paired, link: link(), pc: pc(), inbox: { items, seen: 3, resetAt: 0 },

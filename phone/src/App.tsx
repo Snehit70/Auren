@@ -38,7 +38,7 @@ function Pages() {
   const c = useLook();
   const dark = useDark();
   const { fontScale } = useRoom();
-  const s = usePick(a => ({ paired: !!a.paired, chosen: a.chosen, look: a.look, route: a.route, viewer: a.viewer, step: a.pairing?.step, pc: a.pairing?.pc, n: a.route.length }));
+  const s = usePick(a => ({ paired: !!a.paired, chosen: a.chosen, look: a.look, route: a.route, viewer: a.viewer, picture: a.inbox.items.find(i => i.id === a.viewer?.[0])?.kind === 'image', step: a.pairing?.step, pc: a.pairing?.pc, n: a.route.length }));
   const top = s.route.at(-1) ?? '';
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', back);
@@ -60,10 +60,11 @@ function Pages() {
 
   const trying = top === 'pair:trying';
   const first = !s.paired ? 'welcome' : !s.chosen ? 'choose' : s.look;
-  const light = top === 'pair:scan' || s.viewer || (first === 'welcome' && !s.n);
+  const under = s.n > 0 || !!s.viewer;
+  const light = top === 'pair:scan' || s.picture || (first === 'welcome' && !s.n);
   return (
     <View style={[at.fill, { backgroundColor: c.bg }]}>
-      <StatusBar style={light || dark ? 'light' : 'dark'} />
+      {(first !== 'companion' || under) && <StatusBar style={light || dark ? 'light' : 'dark'} />}
       <View style={at.fill} importantForAccessibility={s.n > 0 || s.viewer ? 'no-hide-descendants' : 'auto'}>
         {first === 'welcome' ? <Welcome /> : first === 'choose' && !trying ? <Choose /> : first === 'simple' ? <PlainShell /> : first === 'companion' ? <DeskShell /> : null}
       </View>

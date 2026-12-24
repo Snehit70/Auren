@@ -1,4 +1,5 @@
 /** Companion: the miniature desk, and three paper folders that come up over it. */
+import { StatusBar } from 'expo-status-bar';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -8,7 +9,7 @@ import type { SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TallField, useKeys } from './Bar';
 import { Conversation } from './Conversation';
-import { Desk, PLATE } from './Desk';
+import { Desk, FLOOR, PLATE } from './Desk';
 import { Folder, notch } from './Folder';
 import { Icon } from './icons';
 import type { IconName } from './icons';
@@ -29,8 +30,6 @@ const SPRING = { damping: 24, stiffness: 240, mass: 0.9 };
 const NAME: Record<Page, { icon: IconName; title: string }> = {
   inbox: { icon: 'tray', title: 'Inbox' }, conversation: { icon: 'chats-circle', title: 'Conversation' }, now: { icon: 'asterisk', title: 'Now' },
 };
-/** What the foot of each picture ends in, for a pane taller than the picture. */
-const FLOOR = { night: '#051B2A', day: '#617F99', off: '#111D29' };
 /** 0 is folders down on the desk, 1 is one of them up under the desk, 2 is that one filling the screen. */
 type Level = 0 | 1 | 2;
 
@@ -40,7 +39,7 @@ export function DeskShell() {
   const inset = useSafeAreaInsets();
   const dark = useDark();
   const c = COLORS.companion[dark ? 'dark' : 'light'];
-  const s = usePick(a => ({ page: a.page, raised: a.raised, tall: a.tall, find: a.find !== null, covered: !!a.sheet || a.route.length > 0 || !!a.viewer, fresh: unseen(a), hands: a.hands.on }));
+  const s = usePick(a => ({ page: a.page, raised: a.raised, tall: a.tall, find: a.find !== null, under: a.route.length > 0 || !!a.viewer, covered: !!a.sheet || a.route.length > 0 || !!a.viewer, fresh: unseen(a), hands: a.hands.on }));
   const { mood, words, now } = useMood();
   const speaking = useSpeaking();
   const keys = useKeys();
@@ -57,7 +56,7 @@ export function DeskShell() {
   const [footRest, setFootRest] = useState(76 + inset.bottom);
   const [foot, setFoot] = useState(76 + inset.bottom);
   // Room for the desk is what the folders leave, in steps, so a line more or less doesn't move the whole page.
-  const needed = Math.ceil((gap * 3 + short + footRest + 8) / 20) * 20;
+  const needed = Math.ceil((gap * 3 + short + footRest + 14) / 20) * 20;
   const strip = inset.top + 56;
   const deskH = wide ? inset.top + 16 : room.huge ? strip : Math.max(H * 0.22, Math.min(H * 0.54, PLATE.floor * k, 420, H - needed));
   const rest: Record<Page, number> = { inbox: deskH, conversation: deskH + gap, now: deskH + gap * 2 };
@@ -112,10 +111,12 @@ export function DeskShell() {
   const stripped = !wide && (level === 2 || (level === 0 && room.huge));
   const body = H - up - foot;
   const title = gap - 4;
+  const unlit = mood === 'off' || mood === 'waking';
   return (
     <View style={[at.fill, { backgroundColor: c.bg }]}>
+      {!s.under && <StatusBar style={dark || (unlit && !stripped) ? 'light' : 'dark'} />}
       <View style={[at.desk, { width: pane, height: wide ? H : Math.min(H, PLATE.h * k + 40), backgroundColor: FLOOR[mood === 'off' ? 'off' : dark ? 'night' : 'day'] }]}>
-        <Animated.View style={scene}><Desk width={pane} dark={dark} mood={mood} tool={step} run={!s.covered && (wide || !stripped)} /></Animated.View>
+        <Animated.View style={[at.scene, scene]}><Desk width={pane} dark={dark} mood={mood} tool={step} run={!s.covered && (wide || !stripped)} /></Animated.View>
         {!stripped && <Header />}
         {!wide && (
           <Animated.View pointerEvents={stripped ? 'auto' : 'none'} importantForAccessibility={stripped ? 'auto' : 'no-hide-descendants'} style={[at.strip, { backgroundColor: c.bg, paddingTop: inset.top, height: strip + 60 }, bar]}>
@@ -138,7 +139,7 @@ export function DeskShell() {
               }
               bare={(speaking && p === 'now') || (open && p === 'inbox')} >
               {p === 'now' && (
-                <Show on={level === 0} style={[at.short, { top: title }]}>
+                <Show on={level === 0} style={[at.short, { top: title + 6 }]}>
                   <Pressable accessible={false} onPress={() => show('now')} style={{ paddingHorizontal: room.margin }} onLayout={e => setShort(e.nativeEvent.layout.height)}><NowShort /></Pressable>
                 </Show>
               )}
@@ -147,7 +148,7 @@ export function DeskShell() {
               ) : open && s.tall ? (
                 <View style={[at.page, { top: notch(W) + 10, height: Math.max(80, H - up - notch(W) - 10 - (keys || 8) - inset.bottom) }]}><TallField /></View>
               ) : (
-                <Leaf of={p} open={open} covered={s.covered} top={p === 'now' ? title : Math.max(title, notch(W) + 50)} height={body} grow={grow} />
+                <Leaf of={p} open={open} covered={s.covered} top={p === 'now' ? title + 6 : Math.max(title, notch(W) + 50)} height={body} grow={grow} />
               )}
               {open && p !== 'now' && !speaking && <Tools of={p} top={notch(W)} margin={room.margin} />}
             </Slider>
@@ -267,7 +268,7 @@ const at = StyleSheet.create({
   fill: { flex: 1 }, shrink: { flexShrink: 1 }, desk: { position: 'absolute', left: 0, top: 0, overflow: 'hidden' }, stack: { position: 'absolute', top: 0, bottom: 0, overflow: 'hidden' },
   folder: { position: 'absolute', left: 0, top: 0 }, head: { alignSelf: 'flex-start', width: '68%' }, title: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   grab: { position: 'absolute', top: 8, left: '42%', width: 36, height: 4, borderRadius: 2, backgroundColor: '#18151B55' },
-  short: { position: 'absolute', left: 0, right: 0 }, page: { position: 'absolute', left: 0, right: 0, overflow: 'hidden' },
+  scene: { position: 'absolute', left: 0, top: 0 }, short: { position: 'absolute', left: 0, right: 0 }, page: { position: 'absolute', left: 0, right: 0, overflow: 'hidden' },
   tools: { position: 'absolute', flexDirection: 'row', alignItems: 'center' }, foot: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   top: { flexDirection: 'row', alignItems: 'center' }, word: { flex: 1, letterSpacing: -0.6 }, name: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '52%' },
   rule: { width: 1, height: 20, marginLeft: 12, opacity: 0.4 }, strip: { position: 'absolute', left: 0, right: 0, top: 0 },

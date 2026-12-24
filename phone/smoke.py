@@ -33,8 +33,9 @@ def shoot(path: pathlib.Path) -> None:
 
 def main() -> int:
     out, look, theme = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3]
-    for flag in ("window_animation_scale", "transition_animation_scale"):
-        adb("shell", "settings", "put", "global", flag, "0")
+    adb("shell", "settings", "put", "global", "window_animation_scale", "0")
+    # A slow emulator's own launcher must not lie over the pictures.
+    adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
     adb("logcat", "-c")
     adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
     time.sleep(6)

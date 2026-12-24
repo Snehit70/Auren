@@ -2,7 +2,7 @@
 import { memo, useEffect, useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import Animated, { cancelAnimation, Easing, FadeIn, FadeInUp, FadeOut, runOnJS, useAnimatedProps, useAnimatedStyle, useFrameCallback, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
-import Svg, { Defs, Ellipse, G, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { ICONS } from './icons.data';
 import type { IconName } from './icons';
 import { Mascot } from './Mascot';
@@ -12,6 +12,8 @@ import type { Mood } from './words';
 /** The art is drawn 508 wide and 620 tall; every place on it below is in those units. */
 export const PLATE = { w: 508, h: 620, floor: 552 };
 const ART = { night: require('../assets/art/night.webp'), day: require('../assets/art/day.webp'), off: require('../assets/art/off.webp') };
+/** What the foot of each picture ends in, for a pane taller than the picture. */
+export const FLOOR = { night: '#051B2A', day: '#617F99', off: '#111D29' };
 const FEET = { x: 277, y: 359, tall: 116 };
 
 /** `run` false holds everything still, for a desk that is behind a folder. */
@@ -31,17 +33,19 @@ export const Desk = memo(function Desk({ width, dark, mood, tool = '', run = tru
     const t = setTimeout(() => setAsleep(true), 4 * 60_000);
     return () => clearTimeout(t);
   }, [mood]);
-  const plate = mood === 'off' ? 'off' : dark ? 'night' : 'day';
+  const plate = dark ? 'night' : 'day';
+  // The unlit desk lies ready over the lit one, so going dark never waits for a picture.
+  const dim = useSharedValue(mood === 'off' ? 1 : mood === 'waking' ? 0.55 : 0);
+  useEffect(() => { dim.value = withTiming(mood === 'off' ? 1 : mood === 'waking' ? 0.55 : 0, { duration: 260 }); }, [mood, dim]);
+  const unlit = useAnimatedStyle(() => ({ opacity: dim.value }));
   const full = { width, height: PLATE.h * k };
   const at = (x: number, y: number, w: number, h: number) => ({ position: 'absolute' as const, left: x * k, top: y * k, width: w * k, height: h * k });
   return (
     <View style={full} pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants">
-      <Animated.View key={plate} entering={FadeIn.duration(plate === 'off' ? 220 : 500)} exiting={FadeOut.delay(300).duration(300)} style={StyleSheet.absoluteFill}>
+      <Animated.View key={plate} entering={FadeIn.duration(500)} exiting={FadeOut.delay(300).duration(300)} style={StyleSheet.absoluteFill}>
         <Image source={ART[plate]} fadeDuration={0} style={full} />
+        <Ground color={FLOOR[plate]} style={at(0, 540, PLATE.w, 80)} />
       </Animated.View>
-      {mood === 'waking' && <Animated.View entering={FadeIn} exiting={FadeOut} style={[StyleSheet.absoluteFill, { opacity: 0.55 }]}><Image source={ART.off} fadeDuration={0} style={full} /></Animated.View>}
-      <View style={at(134, 176, 218, 143)}><Screen mood={mood} tool={tool} calm={calm} width={218 * k} /></View>
-      {mood === 'aloud' && <View style={at(180, 100, 64, 72)}><Speaker calm={calm} width={64 * k} /></View>}
       {mood === 'asking' && (
         <Animated.View entering={FadeIn} exiting={FadeOut} style={at(127, 200, 300, 210)}>
           <Svg width="100%" height="100%" viewBox="0 0 300 210">
@@ -50,15 +54,31 @@ export const Desk = memo(function Desk({ width, dark, mood, tool = '', run = tru
           </Svg>
         </Animated.View>
       )}
-      {s.letter && mood !== 'off' && <Animated.View entering={FadeInUp.duration(360)} exiting={FadeOut} style={at(140.75, 415.25, 86.5, 52.5)}><Image source={require('../assets/art/envelope.webp')} style={ui.fill} resizeMode="stretch" /></Animated.View>}
-      {s.print && mood !== 'off' && <Animated.View entering={FadeInUp.duration(360).delay(90)} exiting={FadeOut} style={at(212, 399.25, 86.5, 61.75)}><Image source={require('../assets/art/print.webp')} style={ui.fill} resizeMode="stretch" /></Animated.View>}
-      <View style={{ position: 'absolute', left: (FEET.x - FEET.tall * 0.42) * k, top: (FEET.y - FEET.tall) * k, opacity: mood === 'off' ? 0.6 : 1 }}>
+      {s.letter && <Animated.View entering={FadeInUp.duration(360)} exiting={FadeOut} style={at(140.75, 415.25, 86.5, 52.5)}><Image source={require('../assets/art/envelope.webp')} style={ui.fill} resizeMode="stretch" /></Animated.View>}
+      {s.print && <Animated.View entering={FadeInUp.duration(360).delay(90)} exiting={FadeOut} style={at(212, 399.25, 86.5, 61.75)}><Image source={require('../assets/art/print.webp')} style={ui.fill} resizeMode="stretch" /></Animated.View>}
+      <Animated.View style={[StyleSheet.absoluteFill, unlit]}>
+        <Image source={ART.off} fadeDuration={0} style={full} />
+        <Ground color={FLOOR.off} style={at(0, 540, PLATE.w, 80)} />
+      </Animated.View>
+      <View style={at(134, 176, 218, 143)}><Screen mood={mood} tool={tool} calm={calm} width={218 * k} /></View>
+      {mood === 'aloud' && <View style={at(180, 100, 64, 72)}><Speaker calm={calm} width={64 * k} /></View>}
+      <View style={{ position: 'absolute', left: (FEET.x - FEET.tall * 0.42) * k, top: (FEET.y - FEET.tall) * k, opacity: mood === 'off' ? 0.6 : mood === 'waking' ? 0.8 : 1 }}>
         <Mascot mood={mood} height={FEET.tall * k} asleep={asleep} />
       </View>
       {run && !calm && <Fair />}
     </View>
   );
 });
+
+/** The last of the picture melts into the colour under it. */
+const Ground = ({ color, style }: { color: string; style: object }) => (
+  <View style={style}>
+    <Svg width="100%" height="100%" viewBox="0 0 508 80" preserveAspectRatio="none">
+      <Defs><LinearGradient id="ground" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={color} stopOpacity={0} /><Stop offset="0.24" stopColor={color} /><Stop offset="1" stopColor={color} /></LinearGradient></Defs>
+      <Rect width={508} height={80} fill="url(#ground)" />
+    </Svg>
+  </View>
+);
 
 /** What a step works on, as one thing on the monitor. */
 const OBJECT: [RegExp, IconName][] = [
@@ -94,7 +114,7 @@ function Screen({ mood, tool, calm, width }: { mood: Mood; tool: string; calm: b
   const icon = objectOf(tool);
   return (
     <Svg width={width} height={width * 143 / W} viewBox={`134 176 ${W} 143`}>
-      <G matrix={[1, -30 / W, 0, 1, 134, 206]}>
+      <G transform={[1, -30 / W, 0, 1, 134, 206]}>
         <Rect width={W} height={H} fill={mood === 'asking' ? '#04101D' : '#071625'} opacity={mood === 'asking' ? 0.66 : mood === 'error' || mood === 'done' ? 0.35 : 0.58} />
         {mood === 'listening' && <Wave animatedProps={wave} stroke="#FFD9A0" strokeWidth={5} strokeLinecap="round" fill="none" />}
         {(mood === 'thinking' || mood === 'waking' || mood === 'away') && (

@@ -51,16 +51,17 @@ export function Knot({ node, mark, children, first, last, unsure, gutter = 34, l
   const c = useColors();
   const [h, setH] = useState(0);
   const color = c.paper === 'conversation' || c.paper === 'inbox' ? c.text : c.talk;
-  const mid = 13;
+  // Room for the mascot at the end moves the whole line in, so it stands on it.
+  const mid = gutter > 40 ? 24 : 13;
   return (
     <View style={at.knot} onLayout={e => setH(e.nativeEvent.layout.height)} accessible={!!label} accessibilityLabel={label}>
       <View style={{ width: gutter }}>
         {h > 0 && !(first && last) && (
-          <Svg width={26} height={h} style={StyleSheet.absoluteFill} accessible={false}>
-            <Stroke x1={mid} x2={mid} y1={first ? mid : 0} y2={last ? mid : h} stroke={color} strokeWidth={2.5} strokeDasharray={unsure ? '5 5' : undefined} />
+          <Svg width={mid + 13} height={h} style={StyleSheet.absoluteFill} accessible={false}>
+            <Stroke x1={mid} x2={mid} y1={first ? 13 : 0} y2={last ? 13 : h} stroke={color} strokeWidth={2.5} strokeDasharray={unsure ? '5 5' : undefined} />
           </Svg>
         )}
-        {mark ?? (node && <Node kind={node} />)}
+        {mark ?? (node && <View style={{ marginLeft: mid - 13 }}><Node kind={node} /></View>)}
       </View>
       <View style={at.fill}>{children}</View>
     </View>
@@ -73,7 +74,7 @@ const ICON: Record<Act, IconName> = {
 };
 const seen = new Set<string>();
 
-function StepRow({ step, line, n, of, first, last, gutter, simple }: { step: Step; line: Line; n: number; of: number; first: boolean; last: boolean; gutter: number; simple: boolean }) {
+function StepRow({ step, line, n, of, first, last, gutter, simple, mark }: { step: Step; line: Line; n: number; of: number; first: boolean; last: boolean; gutter: number; simple: boolean; mark?: ReactNode }) {
   const still = useReducedMotion();
   const key = `${line.id}/${n}/${step.at}`;
   const [fresh] = useState(() => { const f = !seen.has(key); seen.add(key); return f && step.how === 'running'; });
@@ -83,10 +84,10 @@ function StepRow({ step, line, n, of, first, last, gutter, simple }: { step: Ste
   const words = stepWords(step);
   return (
     <Animated.View entering={fresh && !still ? FadeInDown.duration(240) : undefined}>
-      <Knot node={node} first={first} last={last} gutter={gutter} label={`Step ${n} of ${of}, ${words}, ${running ? 'running' : step.how === 'failed' ? 'failed' : 'done'}`}>
-        <View style={[at.step, simple && at.stack]}>
-          <T size="row" weight={running ? 'bold' : 'regular'} style={simple ? undefined : at.fill}>{words}</T>
-          {!!time && <T size="second" color="second" numbers style={at.time}>{time}</T>}
+      <Knot node={node} mark={mark} first={first} last={last} gutter={gutter} label={`Step ${n} of ${of}, ${words}, ${running ? 'running' : step.how === 'failed' ? 'failed' : 'done'}`}>
+        <View style={[at.step, simple && at.stack, !!mark && at.beside]}>
+          <T size="row" weight={running || simple ? 'bold' : 'regular'} color={mark ? 'accent' : 'text'} style={simple ? undefined : at.fill}>{words}</T>
+          {!!time && <T size="second" color="second" numbers style={simple ? undefined : at.time}>{time}</T>}
         </View>
       </Knot>
     </Animated.View>
@@ -119,7 +120,9 @@ export const Turn = memo(function Turn({ line, now, main }: { line: Line; now: n
   ].sort((a, b) => a.at - b.at);
   const mascot = main && s.simple && !huge;
   const gutter = mascot ? 58 : 34;
-  const tail = !running && (!!words || (mascot && !line.reply));
+  // A short answer stands beside the mascot. A long one needs the width of the page.
+  const beside = mascot && !e.live && !words && !!line.reply && line.reply.length <= 200 && !/\n|```/.test(line.reply);
+  const tail = !running && (!!words || mascot);
   const shown = steps ? rows : [];
   const fold = !steps && count > 0;
   const total = shown.length + (fold ? 1 : 0) + (tail ? 1 : 0);
@@ -140,7 +143,8 @@ export const Turn = memo(function Turn({ line, now, main }: { line: Line; now: n
           {shown.map(r => {
             const n = i++;
             return r.step
-              ? <StepRow key={`s${r.at}${n}`} step={r.step} line={line} n={line.steps.indexOf(r.step) + 1} of={count} first={n === 0} last={n === total - 1} gutter={gutter} simple={s.simple} />
+              ? <StepRow key={`s${r.at}${n}`} step={r.step} line={line} n={line.steps.indexOf(r.step) + 1} of={count} first={n === 0} last={n === total - 1} gutter={gutter} simple={s.simple}
+                  mark={mascot && n === total - 1 && r.step.how === 'running' ? <Mascot mood={face} height={56} /> : undefined} />
               : <Knot key={`a${r.ask!.ask}`} node={r.ask!.how === 'yes' ? 'solid' : 'hollow'} first={n === 0} last={n === total - 1} gutter={gutter}>
                   <View style={at.step}><T size="row" weight="semi" style={at.fill}>{`${askEnd(r.ask!.how)}, ${clock(r.ask!.at)}.${r.ask!.how === 'yes' && e.live ? ' Carrying on.' : ''}`}</T></View>
                 </Knot>;
@@ -153,11 +157,12 @@ export const Turn = memo(function Turn({ line, now, main }: { line: Line; now: n
             </Knot>
           )}
           {tail && (
-            <Knot node={e.node} mark={mascot ? <View style={at.neri}><Mascot mood={e.node === 'dashed' ? 'asking' : e.node === 'red' ? 'error' : face} height={56} /></View> : undefined}
+            <Knot node={e.node} mark={mascot ? <Mascot mood={e.node === 'dashed' ? 'asking' : e.node === 'red' ? 'error' : face} height={56} /> : undefined}
               first={i === 0 && !fold} last unsure={unsure} gutter={gutter}>
               <View style={[at.end, mascot && at.beside]} accessibilityLiveRegion={main ? 'polite' : 'none'}>
                 {!!words && <T size={main ? 'live' : 'row'} weight="semi" numbers color={e.tone === 'plain' ? 'text' : e.tone}>{words}</T>}
                 {!!e.more && <T color="second">{e.more}</T>}
+                {beside && <Reply id={line.id} text={line.reply} whole />}
               </View>
             </Knot>
           )}
@@ -169,7 +174,7 @@ export const Turn = memo(function Turn({ line, now, main }: { line: Line; now: n
       )}
       {!!line.reply && (
         <View style={at.reply}>
-          <Reply id={line.id} text={line.reply} whole={main} />
+          {!beside && <Reply id={line.id} text={line.reply} whole={main} />}
           {!e.live && <ReplyActions id={line.id} text={line.reply} />}
         </View>
       )}
@@ -198,7 +203,7 @@ const at = StyleSheet.create({
   fill: { flex: 1 }, turn: { alignSelf: 'stretch' }, asked: { alignSelf: 'stretch' }, meta: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
   rail: { marginTop: 14 }, knot: { flexDirection: 'row' }, step: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 1, paddingBottom: 18 },
   stack: { flexDirection: 'column', alignItems: 'flex-start', gap: 0, paddingBottom: 14 }, time: { minWidth: 44, textAlign: 'right' },
-  end: { paddingBottom: 6, gap: 2, marginTop: -2 }, beside: { minHeight: 58, justifyContent: 'center' }, neri: { marginLeft: -10, marginTop: -2 },
+  end: { paddingBottom: 6, gap: 2, marginTop: -2 }, beside: { minHeight: 58, justifyContent: 'center' },
   acts: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 24, marginTop: 2 }, reply: { marginTop: 14 }, note: { minHeight: 32, justifyContent: 'center' },
   box: { width: 26, height: 26, alignItems: 'center', justifyContent: 'center' }, dot: { width: 14, height: 14, borderRadius: 13 },
   ask: { width: 22, height: 22, margin: 2, borderWidth: 2, alignItems: 'center', justifyContent: 'center' }, q: { lineHeight: 17 },

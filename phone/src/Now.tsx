@@ -56,7 +56,7 @@ export function NowShort() {
   if (!line) return <Examples short />;
   const e = end(line, { pc: s.pc, connected: s.on, now, stopAt: s.stopAt, asking: !!s.ask });
   const step = line.steps.findLast(p => p.how === 'running');
-  const title = e.live ? (step ? stepWords(step) : line.how === 'sent' && mood !== 'idle' ? words : e.title) : e.title || line.reply.replace(/[#*`_>]/g, '').trim() || 'Done.';
+  const title = e.live ? (step ? stepWords(step) : line.how === 'sent' && mood !== 'idle' ? words : e.title) : e.title || line.reply.replace(/[#*`_>]/g, '').replace(/\s+/g, ' ').trim() || 'Done.';
   const took = !e.live && line.endAt > line.at ? span((line.endAt - line.at) / 1000) : '';
   const tone: TProps['color'] = e.tone === 'plain' || (e.tone === 'good' && !!line.reply) ? 'text' : e.tone;
   return (

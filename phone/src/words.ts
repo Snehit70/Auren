@@ -86,6 +86,7 @@ export function mood(s: Now): Mood {
   if (k !== 'connected' && k !== 'connecting') return 'off';
   if (s.ask && !s.ask.answering) return 'asking';
   if (s.talk && s.talk.state !== 'finishing') return 'listening';
+  if (s.hands.on && s.hands.phase === 'listening') return 'listening';
   if (s.reading) return 'speaking';
   const mine = !!s.own;
   switch (s.pc.state) {

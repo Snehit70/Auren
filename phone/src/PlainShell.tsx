@@ -6,7 +6,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TallField, useKeys } from './Bar';
 import { Conversation } from './Conversation';
 import { Inbox, Picking } from './Inbox';
-import { Mascot } from './Mascot';
 import { Foot, Now } from './Now';
 import { useScroll } from './scroll';
 import { Dot } from './Settings';
@@ -65,16 +64,18 @@ function Pad({ children }: { children: ReactNode }) {
 function Header() {
   const { margin } = useRoom();
   const name = useName();
-  const { mood, words, now } = useMood();
+  const c = useColors();
+  const { words, now } = useMood();
   const s = usePick(a => ({ link: a.link, update: a.update.status === 'available' }));
   const w = wire(s.link, name, now);
   const on = s.link.kind === 'connected';
   return (
     <View style={[at.head, { paddingLeft: margin, paddingRight: margin - 12 }]}>
+      <T size="folder" weight="bold" maxFontSizeMultiplier={1.2} style={at.word} importantForAccessibility="no">auren</T>
       <Press label={on ? `${name}, connected, ${words}` : w.long} accessibilityHint="Opens connection details" onPress={() => openSheet({ kind: 'link' })} style={at.name}>
-        <Dot kind={w.dot} /><T weight="semi" numberOfLines={1} style={at.shrink}>{on ? name : w.label}</T>
+        <Dot kind={w.dot} /><T size="button" weight="semi" maxFontSizeMultiplier={1.4} numberOfLines={1} style={at.shrink}>{on ? name : w.label}</T>
       </Press>
-      <Mascot mood={mood} height={40} />
+      <View style={[at.bar, { backgroundColor: c.second }]} />
       <IconButton name="gear-six" label={s.update ? 'Settings, update ready' : 'Settings'} dot={s.update} onPress={() => push('settings')} />
     </View>
   );
@@ -120,7 +121,8 @@ const Leaf = memo(function Leaf({ of, open, covered }: { of: Page; open: boolean
 const at = StyleSheet.create({
   fill: { flex: 1 }, shrink: { flexShrink: 1 }, over: { ...StyleSheet.absoluteFillObject }, leaf: { paddingTop: 10 }, gone: { opacity: 0 }, panes: { flexDirection: 'row' }, rule: { width: 1 },
   pad: { flexDirection: 'row', alignItems: 'center', minHeight: 52 }, head: { flexDirection: 'row', alignItems: 'center', height: 56 },
-  name: { flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 9 },
+  word: { flex: 1, letterSpacing: -0.6 }, bar: { width: 1, height: 20, marginLeft: 12, opacity: 0.4 },
+  name: { maxWidth: '58%', minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 9 },
   tabs: { flexDirection: 'row', alignItems: 'center' }, list: { flexDirection: 'row', columnGap: 24 }, wrap: { flexWrap: 'wrap' },
   tab: { minHeight: 48, justifyContent: 'flex-end' }, under: { height: 4, marginTop: 9 },
 });

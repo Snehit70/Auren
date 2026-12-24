@@ -15,20 +15,20 @@ const path = (t: number, h: number) => `M0 ${h}V38Q0 0 38 0H${t}C${t + 32} 0 ${t
 
 export const Folder = memo(function Folder({ of, width, height }: { of: Page; width: number; height: number }) {
   const k = width / 508;
-  const head = HEAD * k;
+  // The paper below laps over the tab a little, so no line shows where they meet.
+  const head = HEAD * k - 3;
   const paper = { width, height: width * 1536 / 762 };
   const d = path(TAB[of], HEAD);
   return (
     <View pointerEvents="none" style={{ position: 'absolute', width, height }}>
-      <Svg width={width} height={(HEAD + PAD) * k} viewBox={`0 ${-PAD} 508 ${HEAD + PAD}`} style={{ position: 'absolute', top: -PAD * k }}>
+      <Svg width={width} height={(HEAD + PAD) * k} viewBox={`0 ${-PAD} 508 ${HEAD + PAD}`} preserveAspectRatio="none" style={{ position: 'absolute', top: -PAD * k }}>
         <Defs><ClipPath id={`f-${of}`}><Path d={`${d}Z`} /></ClipPath></Defs>
-        <Path d={d} fill="none" stroke="#000000" strokeOpacity={0.07} strokeWidth={18} />
-        <Path d={d} fill="none" stroke="#000000" strokeOpacity={0.12} strokeWidth={8} />
+        {[20, 15, 11, 7, 4].map(w => <Path key={w} d={d} fill="none" stroke="#000000" strokeOpacity={0.045} strokeWidth={w} />)}
         <Path d={`${d}Z`} fill={PAPER[of].bg} />
         <Image href={TEXTURE[of]} width={508} height={1024} preserveAspectRatio="none" clipPath={`url(#f-${of})`} />
         <Path d={d} fill="none" stroke="#FFFFFF" strokeOpacity={0.4} strokeWidth={2} />
       </Svg>
-      <View style={{ position: 'absolute', top: head - 0.5, width, height: Math.max(0, height - head + 0.5), overflow: 'hidden', backgroundColor: PAPER[of].bg }}>
+      <View style={{ position: 'absolute', top: head, width, height: Math.max(0, height - head), overflow: 'hidden', backgroundColor: PAPER[of].bg }}>
         <Picture source={TEXTURE[of]} fadeDuration={0} resizeMode="stretch" style={[paper, { marginTop: -head }]} />
       </View>
     </View>
